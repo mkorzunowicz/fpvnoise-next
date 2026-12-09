@@ -1,0 +1,70 @@
+# FPV Noise
+
+Finding the analog static in FPV DVR recordings, keeping the flights, and writing them out
+without re-encoding.
+
+## Footage
+
+**Video**:
+One source file from a DVR or goggles. Never modified.
+_Avoid_: clip, recording, file (when the video is meant)
+
+**Noise**:
+Static from a lost analog signal. Cut.
+_Avoid_: static (in code), garbage
+
+**Blank**:
+A solid "no signal" screen some goggles show instead of **Noise**. Cut, like **Noise**.
+_Avoid_: black frame
+
+**Breakup**:
+Real footage with heavy interference. Kept, because it is part of the **Flight**.
+_Avoid_: partial noise, glitch
+
+**Clean**:
+Normal footage. Kept.
+
+## Results
+
+**Segment**:
+A time range of one **Video** that is kept.
+_Avoid_: event, part, cut (v1 called it `TimeLineEvent`)
+
+**Timeline**:
+All **Segments** of one **Video**, plus its duration.
+
+**Link**:
+The statement that a **Video**'s last **Segment** continues in another **Video**'s first **Segment**.
+_Avoid_: continuation, end file (v1 called it `EndFile`)
+
+**Flight**:
+One output file: a **Segment**, or linked **Segments** joined across **Videos**.
+_Avoid_: split, output part
+
+**Output plan**:
+The list of **Flights** to write, each with its ordered parts.
+
+## Work
+
+**Scan**:
+Running detection over a whole **Video** to produce its **Timeline**.
+_Avoid_: prediction (v1's word), analysis
+
+**Detector bundle**:
+The stage 1 weights, thresholds and stage 2 model, versioned together as one `detectorVersion`.
+_Avoid_: model (when the whole bundle is meant)
+
+**Library**:
+The **Videos** the user is working on, with their **Timelines** and **Links**.
+_Avoid_: playlist (v1's word), project
+
+## Code
+
+**Core**:
+The platform-free TypeScript package, `packages/core`.
+
+**Port**:
+An interface the **Core** needs from a platform: frame source, CNN runner, cutter.
+
+**Adapter**:
+One platform's implementation of a **Port**.

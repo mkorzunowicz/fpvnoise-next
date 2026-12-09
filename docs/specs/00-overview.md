@@ -47,20 +47,8 @@ it (for example `DET-04`).
 
 ## Glossary
 
-| Term | Meaning |
-|---|---|
-| **Video** | One source file from a DVR or goggles. Never modified. |
-| **Noise** | Static from a lost analog signal. Cut out. |
-| **Blank** | A solid "no signal" screen some goggles show instead of static. Treated like noise. |
-| **Breakup** | Real footage with heavy interference. Kept (it is part of the flight). |
-| **Clean** | Normal footage. Kept. |
-| **Segment** | A time range of one video that is kept. Was `TimeLineEvent` in v1. |
-| **Timeline** | All segments of one video plus its duration. |
-| **Link** | A statement that video A's last segment continues in video B's first segment. |
-| **Flight** | One output file: a segment, or linked segments joined across videos. |
-| **Scan** | Running detection over a whole video to produce a timeline. |
-| **Core** | The platform-free TypeScript package (`packages/core`). |
-| **Adapter** | A platform implementation of a core port (frame source, classifier, cutter). |
+Terms (video, noise, blank, breakup, segment, timeline, link, flight, scan, …) are defined in
+[GLOSSARY.md](../../GLOSSARY.md) at the repo root. Specs, code and tests use those words.
 
 ## Lessons from v1 (FPV Noise Detector, WPF)
 

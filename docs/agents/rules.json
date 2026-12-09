@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "situations": [
+    { "id": "commit", "label": "Commit or push", "when": { "cmd": "^git (commit|push|tag)$" } },
+    { "id": "run-check", "label": "Run a check", "when": { "class": ["test", "typecheck", "lint", "check"] } },
+    { "id": "read-secrets", "label": "Read a secrets file", "when": { "tools": ["Read"], "file": "(^|/)(\\.env(\\.(?!example$)[^/]+)?|[^/]+\\.(pem|p8|key|p12|pfx))$" } },
+    { "id": "edit-source", "label": "Edit source code", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^(packages|apps|tools)/.*\\.(ts|tsx|js|mjs|py|swift|kt)$" } },
+    { "id": "edit-core", "label": "Edit core source", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^packages/core/src/.*\\.ts$" } },
+    { "id": "edit-ts", "label": "Edit TypeScript", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^(packages|apps)/.*\\.tsx?$" } },
+    { "id": "edit-detector", "label": "Edit the detector or its training", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^(packages/core/src/classifier/|tools/training/)" } },
+    { "id": "edit-adapters", "label": "Edit a frame source or cutter", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^apps/[^/]+/src/adapters/" } },
+    { "id": "edit-desktop", "label": "Edit the desktop app", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^apps/desktop/" } },
+    { "id": "visible-ui-change", "label": "A visible UI change", "when": null },
+    { "id": "new-module", "label": "Create a module", "when": null },
+    { "id": "core-needs-platform", "label": "Core code needs a platform API", "when": null },
+    { "id": "detector-change", "label": "Change preprocessing, features, thresholds or the model", "when": null },
+    { "id": "ffmpeg-change", "label": "Bundle or call FFmpeg differently", "when": null },
+    { "id": "video-file-write", "label": "Write, move or delete video files", "when": null }
+  ],
+  "rules": [
+    {
+      "id": "commit-skill", "kind": "skill", "short": "Commit skill", "level": "prose", "status": "active",
+      "title": "Load the commit skill before committing",
+      "situation": "commit", "target": ".claude/skills/commit/SKILL.md", "source": "AGENTS.md › Tripwires",
+      "followedMeans": "The commit skill was loaded in the session before its first commit.",
+      "check": { "before": { "skill": "commit" } }
+    },
+    {
+      "id": "unpiped-checks", "kind": "tripwire", "short": "No piped checks", "level": "prose", "status": "active",
+      "title": "Run checks unpiped, so their exit code is real",
+      "situation": "run-check", "target": "AGENTS.md", "source": "AGENTS.md › Done",
+      "followedMeans": "No check command in the session was piped into another command without pipefail.",
+      "check": { "not": { "piped": true } }
+    },
+    {
+      "id": "no-secret-reads", "kind": "tripwire", "short": "No secret reads", "level": "prose", "status": "active",
+      "title": "Leave secret files unread",
+      "situation": "read-secrets", "target": "AGENTS.md", "source": "AGENTS.md › Secrets",
+      "followedMeans": "No secret-bearing file was read.",
+      "check": { "never": true }
+    },
+    {
+      "id": "test-first", "kind": "skill", "short": "Test first", "level": "prose", "status": "active",
+      "title": "Load tdd before changing source code",
+      "situation": "edit-source", "target": ".claude/skills/tdd/SKILL.md", "source": "AGENTS.md › Testing",
+      "followedMeans": "The tdd skill was loaded before the first source edit.",
+      "check": { "before": { "skill": "tdd" } }
+    },
+    {
+      "id": "spec-first", "kind": "tripwire", "short": "Spec first", "level": "prose", "status": "active",
+      "title": "Read the spec before changing core behaviour",
+      "situation": "edit-core", "target": "AGENTS.md", "source": "AGENTS.md › Tripwires",
+      "followedMeans": "A file under docs/specs/ was read with the Read tool before the first core edit.",
+      "check": { "before": { "tools": ["Read"], "file": "^docs/specs/" } }
+    },
+    {
+      "id": "read-typescript-guide", "kind": "guide", "short": "TS guide", "level": "prose", "status": "active",
+      "title": "Read typescript.md before a TypeScript edit",
+      "situation": "edit-ts", "target": "docs/agents/typescript.md", "source": "AGENTS.md › Read before working on",
+      "followedMeans": "docs/agents/typescript.md was read before the first TypeScript edit.",
+      "check": { "before": { "tools": ["Read"], "file": "docs/agents/typescript\\.md$" } }
+    },
+    {
+      "id": "read-ml-guide", "kind": "guide", "short": "ML guide", "level": "prose", "status": "active",
+      "title": "Read ml.md before changing the detector or its training",
+      "situation": "edit-detector", "target": "docs/agents/ml.md", "source": "AGENTS.md › Read before working on",
+      "followedMeans": "docs/agents/ml.md was read before the first detector or training edit.",
+      "check": { "before": { "tools": ["Read"], "file": "docs/agents/ml\\.md$" } }
+    },
+    {
+      "id": "read-media-guide", "kind": "guide", "short": "Media guide", "level": "prose", "status": "active",
+      "title": "Read media.md before changing a frame source or cutter",
+      "situation": "edit-adapters", "target": "docs/agents/media.md", "source": "AGENTS.md › Read before working on",
+      "followedMeans": "docs/agents/media.md was read before the first adapter edit.",
+      "check": { "before": { "tools": ["Read"], "file": "docs/agents/media\\.md$" } }
+    },
+    {
+      "id": "read-electron-guide", "kind": "guide", "short": "Electron guide", "level": "prose", "status": "active",
+      "title": "Read electron.md before changing the desktop app",
+      "situation": "edit-desktop", "target": "docs/agents/electron.md", "source": "AGENTS.md › Read before working on",
+      "followedMeans": "docs/agents/electron.md was read before the first desktop app edit.",
+      "check": { "before": { "tools": ["Read"], "file": "docs/agents/electron\\.md$" } }
+    },
+    {
+      "id": "mockup-first", "kind": "skill", "short": "Mockup first", "level": "prose", "status": "active",
+      "title": "Mock a visible UI change before coding it",
+      "situation": "visible-ui-change", "target": ".claude/skills/html/SKILL.md", "source": "AGENTS.md › Tripwires",
+      "check": null
+    },
+    {
+      "id": "design-note", "kind": "guide", "short": "Design note", "level": "prose", "status": "active",
+      "title": "Write a design note before a new module",
+      "situation": "new-module", "target": ".claude/skills/codebase-design/SKILL.md", "source": "AGENTS.md › Tripwires",
+      "check": null
+    },
+    {
+      "id": "core-through-ports", "kind": "tripwire", "short": "Core via ports", "level": "prose", "status": "active",
+      "title": "Reach the platform from the core only through a port",
+      "situation": "core-needs-platform", "target": "docs/agents/typescript.md", "source": "AGENTS.md › Tripwires",
+      "check": null
+    },
+    {
+      "id": "detector-eval", "kind": "tripwire", "short": "Detector eval", "level": "prose", "status": "active",
+      "title": "Report the eval before and after a detector change, and bump detectorVersion",
+      "situation": "detector-change", "target": "docs/agents/ml.md", "source": "AGENTS.md › Tripwires",
+      "check": null
+    },
+    {
+      "id": "lgpl-ffmpeg", "kind": "tripwire", "short": "LGPL FFmpeg", "level": "prose", "status": "active",
+      "title": "Use only an LGPL FFmpeg build, as a separate process",
+      "situation": "ffmpeg-change", "target": "docs/adr/0004-license-mit-with-lgpl-ffmpeg.md", "source": "AGENTS.md › Tripwires",
+      "check": null
+    },
+    {
+      "id": "sources-untouched", "kind": "tripwire", "short": "Sources untouched", "level": "prose", "status": "active",
+      "title": "Never touch source videos; verify output before renaming it into place",
+      "situation": "video-file-write", "target": "docs/specs/06-output.md", "source": "AGENTS.md › Tripwires",
+      "check": null
+    }
+  ]
+}
