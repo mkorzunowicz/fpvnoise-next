@@ -136,6 +136,11 @@
       "id": "fit-model",
       "label": "Fit or train a model on the dataset",
       "when": null
+    },
+    {
+      "id": "export-model",
+      "label": "Export a model to ONNX",
+      "when": null
     }
   ],
   "rules": [
@@ -392,6 +397,24 @@
         {
           "ts": 1796838515442,
           "note": "Fitting stage 1 on v0, the DS-06 5 s boundary filter silently dropped 255 of 291 noise frames and every blank frame (noise runs are short); it showed only as blankLumaStd=0 in the bundle. Counting labels after the filter found it; the fix kept reviewed frames (spec updated)."
+        }
+      ]
+    },
+    {
+      "id": "onnx-parity-check",
+      "kind": "guide",
+      "level": "prose",
+      "status": "proposed",
+      "title": "Compare every ONNX export with PyTorch through onnxruntime",
+      "situation": "export-model",
+      "target": "docs/agents/ml.md",
+      "source": "Proposed by an agent",
+      "evidence": "Exporting stage 2 with torch 2.14's legacy exporter (dynamo=False) wrote a valid-looking graph whose output ignored its input; only the onnxruntime-vs-PyTorch test caught it. Fixed by the torch.export exporter (dynamo=True, onnxscript) and a parity check in fpvtrain stage2.",
+      "check": null,
+      "votes": [
+        {
+          "ts": 1796857827647,
+          "note": "Exporting stage 2 with torch 2.14's legacy exporter (dynamo=False) wrote a valid-looking graph whose output ignored its input; only the onnxruntime-vs-PyTorch test caught it. Fixed by the torch.export exporter (dynamo=True, onnxscript) and a parity check in fpvtrain stage2."
         }
       ]
     }
