@@ -74,6 +74,11 @@ describe("FFmpeg frame source", () => {
     expect(await createFrameSource(tools).keyframes(fixture, 0, 1_200)).toEqual([0, 400, 800]);
   });
 
+  it("OUT-08: includes a keyframe exactly at either end of the range", async () => {
+    // a cut starting on a keyframe must find that keyframe, not the one before it
+    expect(await createFrameSource(tools).keyframes(fixture, 400, 800)).toEqual([400, 800]);
+  });
+
   it("names the file and FFmpeg's message when it fails", async () => {
     const missing = path.join(dir, "missing.mp4");
 

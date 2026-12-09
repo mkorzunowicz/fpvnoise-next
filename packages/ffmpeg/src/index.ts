@@ -2,9 +2,12 @@
  * FFmpeg-backed adapters for Node (CLI, desktop, dataset tools). FFmpeg always runs as a separate
  * process with an argument array (ADR 0004, docs/agents/media.md). Spec: 10-platform-adapters.
  */
-import { spawn } from "node:child_process";
 import path from "node:path";
 import type { CancelSignal, FrameRequest, FrameSource, MediaInfo, RgbFrame } from "@fpvnoise/core";
+import { FfmpegError, run, seconds } from "./run.js";
+
+export { FfmpegError } from "./run.js";
+export { createCutter } from "./cutter.js";
 
 export interface FfmpegTools {
   ffmpeg: string;
@@ -15,50 +18,6 @@ export interface FfmpegTools {
 export function ffmpegTools(dir: string): FfmpegTools {
   const exe = process.platform === "win32" ? ".exe" : "";
   return { ffmpeg: path.join(dir, `ffmpeg${exe}`), ffprobe: path.join(dir, `ffprobe${exe}`) };
-}
-
-export class FfmpegError extends Error {
-  override name = "FfmpegError";
-}
-
-interface RunResult {
-  stdout: Buffer;
-  stderr: string;
-}
-
-function run(bin: string, args: string[], uri: string, signal?: CancelSignal): Promise<RunResult> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new FfmpegError(`${path.basename(bin)} cancelled for ${uri}`));
-      return;
-    }
-    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    const out: Buffer[] = [];
-    const err: Buffer[] = [];
-    const onAbort = (): void => {
-      child.kill();
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    // read both pipes at once: a full stderr pipe would block FFmpeg forever
-    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
-    child.on("error", (e) => {
-      signal?.removeEventListener("abort", onAbort);
-      reject(new FfmpegError(`could not start ${bin} for ${uri}: ${e.message}`));
-    });
-    child.on("close", (code) => {
-      signal?.removeEventListener("abort", onAbort);
-      const stderr = Buffer.concat(err).toString("utf8");
-      if (signal?.aborted) {
-        reject(new FfmpegError(`${path.basename(bin)} cancelled for ${uri}`));
-      } else if (code !== 0) {
-        const last = stderr.trim().split(/\r?\n/).at(-1) ?? "";
-        reject(new FfmpegError(`${path.basename(bin)} failed for ${uri} (exit ${code}): ${last}`));
-      } else {
-        resolve({ stdout: Buffer.concat(out), stderr });
-      }
-    });
-  });
 }
 
 function parseRate(rate: unknown): number {
@@ -76,8 +35,6 @@ interface Probed {
   media: MediaInfo;
   startMs: number;
 }
-
-const seconds = (ms: number): string => (ms / 1000).toFixed(3);
 
 export function createFrameSource(tools: FfmpegTools): FrameSource {
   const probes = new Map<string, Promise<Probed>>();
@@ -177,7 +134,8 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
           // packet flags say which packets are keyframes ("K"), without decoding anything;
           // -skip_frame nokey is ignored by some decoders
           "-show_entries", "packet=pts_time,flags",
-          "-read_intervals", `${seconds(fromMs + startMs)}%${seconds(toMs + startMs)}`,
+          // the interval end is exclusive: read a second past it, and filter to toMs below (inclusive)
+          "-read_intervals", `${seconds(fromMs + startMs)}%${seconds(toMs + startMs + 1_000)}`,
           "-of", "csv=p=0",
           uri,
         ],
