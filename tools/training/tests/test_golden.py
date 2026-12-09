@@ -29,3 +29,11 @@ def test_golden_stage1_writes_every_case_with_its_verdict(tmp_path):
     written = json.loads(out.read_text())
     assert written["bundle"] == bundle
     assert [c["name"] for c in written["cases"]] == [name for name, _ in golden.CASES]
+
+
+CROPS_FIXTURE = Path(__file__).parents[3] / "packages/core/src/classifier/fixtures/crops-golden.json"
+
+
+def test_cls12_fpvtrain_reproduces_the_checked_in_crops():
+    fixture = json.loads(CROPS_FIXTURE.read_text())
+    assert golden.crops_fixture() == fixture

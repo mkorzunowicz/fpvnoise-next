@@ -7,7 +7,10 @@ The features are made-up values in the ranges measured on real DVR frames, not t
 import json
 from pathlib import Path
 
-from . import stage1
+import numpy as np
+from PIL import Image
+
+from . import crops, stage1
 
 _BASE = {"lumaMean": 100.0, "lumaStd": 40.0, "lumaEntropy": 7.0}
 
@@ -35,3 +38,32 @@ def write(bundle_file, out):
         "cases": cases,
     }
     Path(out).write_text(json.dumps(fixture, indent=2) + "\n")
+
+
+#: A frame both sides can rebuild from a formula, so the fixture holds no pixels.
+CROP_FRAME = {"width": 640, "height": 480, "formula": "(x * 7 + y * 13 + c * 61) % 256"}
+#: Positions (crop, channel, row, column) whose values the fixture records exactly.
+CROP_PROBES = [(0, 0, 0, 0), (0, 2, 223, 223), (1, 1, 100, 7), (2, 0, 0, 223), (2, 2, 223, 0), (1, 0, 112, 112)]
+
+
+def _crop_frame():
+    w, h = CROP_FRAME["width"], CROP_FRAME["height"]
+    y, x, c = np.meshgrid(np.arange(h), np.arange(w), np.arange(3), indexing="ij")
+    return Image.fromarray(((x * 7 + y * 13 + c * 61) % 256).astype(np.uint8))
+
+
+def crops_fixture():
+    """CLS-03: the crops of CROP_FRAME, as sums per crop and channel plus exact probe values."""
+    t = crops.tensor(_crop_frame()).astype(np.float64)
+    return {
+        "note": "Written by `python -m fpvtrain golden-crops` (tools/training). The core's cropTensor must "
+                "reproduce it (CLS-03, CLS-12).",
+        "frame": CROP_FRAME,
+        "shape": list(t.shape),
+        "sums": [[round(float(t[k, ch].sum()), 3) for ch in range(3)] for k in range(3)],
+        "probes": [{"at": list(p), "value": round(float(t[p]), 6)} for p in CROP_PROBES],
+    }
+
+
+def write_crops(out):
+    Path(out).write_text(json.dumps(crops_fixture(), indent=2) + "\n")

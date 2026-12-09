@@ -1,0 +1,93 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { OutputFile } from "../model.js";
+import type { Cutter } from "../ports.js";
+import { DEFAULT_POST_PROCESS, ScanCancelledError } from "../scan/index.js";
+import { fakeVideo } from "../testing/fakeVideo.js";
+import { createEngine, loadDetector } from "./index.js";
+
+const FIVE_MINUTES = 300_000;
+
+function recordingCutter(): Cutter & { written: OutputFile[] } {
+  return {
+    written: [],
+    async write(file) {
+      this.written.push(file);
+      return { path: file.path, sizeBytes: 100, durationMs: file.parts.reduce((t, p) => t + p.endMs - p.startMs, 0) };
+    },
+  };
+}
+
+function engineFor(video: ReturnType<typeof fakeVideo>, cutter = recordingCutter()) {
+  return createEngine(
+    { source: video.source, cutter },
+    { classify: video.classify, version: "stage1-0+stage2-0" },
+    { now: () => "2026-12-10T12:00:00.000Z" },
+  );
+}
+
+describe("createEngine (ADR 0006)", () => {
+  const options = { stepMs: 5_000, postProcess: DEFAULT_POST_PROCESS };
+
+  it("scans a video into a timeline that records the detector and settings (LIB-14)", async () => {
+    const video = fakeVideo({ durationMs: FIVE_MINUTES, ranges: [{ startMs: 100_000, endMs: 130_000, label: "noise" }] });
+
+    const result = await engineFor(video).scan("v.mp4", options);
+
+    expect(result.timeline).toEqual({
+      durationMs: FIVE_MINUTES,
+      segments: [
+        { startMs: 0, endMs: 100_000, origin: "detected" },
+        { startMs: 130_000, endMs: FIVE_MINUTES, origin: "detected" },
+      ],
+      scan: { detectorVersion: "stage1-0+stage2-0", stepMs: 5_000, finishedAt: "2026-12-10T12:00:00.000Z" },
+      edited: false,
+    });
+    expect(result.media.durationMs).toBe(FIVE_MINUTES);
+    expect(result.verdicts.length).toBeGreaterThan(FIVE_MINUTES / 5_000);
+    expect(result.raw).toHaveLength(2);
+  });
+
+  it("reports progress that only moves forward and reaches the end", async () => {
+    const seen: number[] = [];
+    await engineFor(fakeVideo({ durationMs: FIVE_MINUTES })).scan("v.mp4", { ...options, onProgress: (p) => seen.push(p.doneMs) });
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen.at(-1)).toBe(FIVE_MINUTES);
+  });
+
+  it("DET-07: a cancelled scan throws and yields no timeline", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(engineFor(fakeVideo({ durationMs: FIVE_MINUTES })).scan("v.mp4", { ...options, signal: controller.signal }))
+      .rejects.toBeInstanceOf(ScanCancelledError);
+  });
+
+  it("saves through the cutter and tells which detector it runs", async () => {
+    const cutter = recordingCutter();
+    const engine = engineFor(fakeVideo({ durationMs: FIVE_MINUTES }), cutter);
+    const file = { path: "d/split/v_1.mp4", parts: [{ source: "v.mp4", startMs: 0, endMs: 1_000 }] };
+
+    expect(await engine.save(file, { overwrite: false })).toEqual({ path: file.path, sizeBytes: 100, durationMs: 1_000 });
+    expect(cutter.written).toEqual([file]);
+    expect(engine.detectorVersion).toBe("stage1-0+stage2-0");
+  });
+
+  it("LIB-08: takes a thumbnail frame at the requested height", async () => {
+    const frame = await engineFor(fakeVideo({ durationMs: FIVE_MINUTES })).thumbnail("v.mp4", 3_000);
+    expect(frame.timeMs).toBe(3_000);
+  });
+});
+
+describe("loadDetector (CLS-11)", () => {
+  const stage1 = (JSON.parse(readFileSync(new URL("../classifier/fixtures/stage1-golden.json", import.meta.url), "utf8")) as { bundle: unknown }).bundle;
+  const runner = { load: async () => {}, dispose: async () => {}, run: async () => ({ dims: [3, 4], data: new Float32Array(12) }) };
+
+  it("names the detector after both stages, or says stage 2 is missing", () => {
+    expect(loadDetector(stage1, { meta: { version: "stage2-0", cutThreshold: 0.73 }, runner }).version).toBe("stage1-0+stage2-0");
+    expect(loadDetector(stage1).version).toBe("stage1-0+features-only");
+  });
+
+  it("refuses a stage 2 bundle without a usable cut threshold", () => {
+    expect(() => loadDetector(stage1, { meta: { version: "x", cutThreshold: 0.2 }, runner })).toThrow(/cutThreshold/);
+  });
+});

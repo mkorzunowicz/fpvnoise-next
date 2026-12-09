@@ -48,7 +48,7 @@ export interface Tensor {
 /** Runs the stage 2 ONNX model. Preprocessing happens in the core, not here. CLS-04, CLS-08. */
 export interface CnnRunner {
   load(model: Uint8Array | string): Promise<void>;
-  /** Returns logits, shape [batch, 4] in label order clean, breakup, noise, blank. */
+  /** Returns softmax probabilities, shape [batch, 4] in label order clean, breakup, noise, blank (stage2.onnx includes the softmax). */
   run(input: Tensor, signal?: CancelSignal): Promise<Tensor>;
   dispose(): Promise<void>;
 }

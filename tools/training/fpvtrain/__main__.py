@@ -1,6 +1,7 @@
 """python -m fpvtrain stage1 --dataset <dir> --out <dir> --version <v>
    python -m fpvtrain stage2 --dataset <dir> --stage1 <stage1.json> --out <dir> --version <v>
    python -m fpvtrain golden-stage1 --bundle <stage1.json> --out <fixture.json>
+   python -m fpvtrain golden-crops --out <fixture.json>
 """
 
 import argparse
@@ -58,8 +59,11 @@ def main(argv=None):
     g = commands.add_parser("golden-stage1", help="write the stage 1 verdicts the core must match (CLS-12)")
     g.add_argument("--bundle", required=True, help="a stage1.json")
     g.add_argument("--out", required=True, help="the fixture to write")
+    gc = commands.add_parser("golden-crops", help="write the stage 2 crops the core must match (CLS-03, CLS-12)")
+    gc.add_argument("--out", required=True, help="the fixture to write")
     args = parser.parse_args(argv)
-    return {"stage1": run_stage1, "stage2": run_stage2, "golden-stage1": run_golden}[args.command](args)
+    return {"stage1": run_stage1, "stage2": run_stage2, "golden-stage1": run_golden,
+            "golden-crops": lambda a: golden.write_crops(a.out) or 0}[args.command](args)
 
 
 if __name__ == "__main__":
