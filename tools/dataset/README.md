@@ -1,0 +1,43 @@
+# tools/dataset
+
+Builds the noise-detector dataset from analog DVR footage (spec: [09-dataset](../../docs/specs/09-dataset.md)).
+The labels start as the stage 1 heuristic's guesses (`heuristicVerdict` in `@fpvnoise/core`) and
+become training data once a person has reviewed them.
+
+```sh
+export FPVNOISE_FFMPEG_DIR=/path/to/lgpl/ffmpeg/bin   # see the root README
+npm run dataset -- extract --archive /path/to/footage --out /path/to/datasets/v0 [--per-device 10] [--concurrency 3]
+# open <out>/review.html, tap frames to fix labels, press "Export edits"
+npm run dataset -- apply-review --out /path/to/datasets/v0 --corrections ~/Downloads/corrections.json
+npm run dataset -- review --out /path/to/datasets/v0   # rebuild review.html and samples.jsonl
+```
+
+## What `extract` does
+
+1. Finds DVR recordings by file name (`ORQA####.MP4`, `PICT####.mp4|AVI`, `YY-MM-DD HH_MM_SS.mp4`),
+   skipping phone clips, HD action cameras and edited exports. Each recorder and resolution is a
+   **device** (`orqa-960p`, `pict-mp4-480p`, …); up to `--per-device` videos are taken from each, in
+   a stable shuffled order.
+2. Splits **by video** (DS-04): one test and one validation video per device, the rest train.
+3. Decodes each video once and judges a frame pair every 0.5 s at 480 px height.
+4. Keeps samples: up to 3 frames per noise or blank run (15 per video), 10 clean frames at least 2 s
+   from a label change, and the 5 clean frames the heuristic was least sure of ("unsure", for review).
+5. Writes each sample's frame and the one after it as PNG, plus a thumbnail.
+
+Videos already done (their `labels/<id>.json` exists) are skipped, so an interrupted run resumes.
+Source videos are only read.
+
+## Output
+
+```text
+videos.json              the chosen videos: id, path, device, split, media info
+labels/<id>.json         DS-02 label file: time ranges, pre-labelled, not yet reviewed
+prelabels/<id>.jsonl     every judged pair: time, stage 1 features, label, pNoise
+samples/<id>.jsonl       the samples of one video (the source of truth for review edits)
+samples.jsonl            all samples: label, prelabel, reason, features, split, boundaryMs, frame paths
+frames/<id>/<ms>_1.png   the sample frame, 480 px high; _2.png is the next frame; _thumb.jpg for review
+review.html              the review page
+```
+
+`boundaryMs` is the distance to the nearest pre-label boundary: training drops frames within 5 s of
+one (DS-06).

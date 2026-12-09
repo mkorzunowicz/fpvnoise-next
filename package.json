@@ -7,12 +7,14 @@
     "node": ">=22"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "tools/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/core packages/ffmpeg",
-    "typecheck": "tsc -b packages/core packages/ffmpeg && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json",
-    "test": "vitest run"
+    "build": "tsc -b packages/core packages/ffmpeg tools/dataset",
+    "typecheck": "tsc -b packages/core packages/ffmpeg tools/dataset && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json && tsc -p tools/dataset/tsconfig.test.json",
+    "test": "vitest run",
+    "dataset": "npm run build && node tools/dataset/dist/main.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

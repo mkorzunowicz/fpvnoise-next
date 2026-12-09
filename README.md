@@ -27,7 +27,7 @@ packages/
   core/         platform-free TypeScript: scanning, timelines, classifier features
   ffmpeg/       Node adapters that run FFmpeg as a separate process (frame source)
 apps/           (empty until their phase) cli, desktop, mobile-and-web
-tools/          dataset extraction and review (training to follow)
+tools/dataset/  pre-labels DVR footage, extracts training frames, builds a review page
 ```
 
 ## Development

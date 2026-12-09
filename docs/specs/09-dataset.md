@@ -13,7 +13,9 @@ Frames are then sampled from the ranges as needed.
   noise. Every video a user reviews and corrects becomes training data. Breakup and blank are
   labelled as extra ranges on top.
 - **DS-02** Labels are stored as JSON next to the dataset, one file per video:
-  `{ video, sha256, durationMs, device, ranges: [{ startMs, endMs, label }] }`.
+  `{ video, fingerprint, durationMs, device, ranges: [{ startMs, endMs, label }] }`. The
+  fingerprint is the file size plus a SHA-256 of its first and last MiB: a full hash would read
+  every byte of a 1 GB recording just to name it, and DVR files are never edited in place.
 - **DS-03** `device` records the goggles or DVR model (for example "Orqa FPV.One", "Skyzone
   SKY04X", "Eachine EV800D"). Accuracy is reported per device.
 
@@ -24,9 +26,10 @@ Frames are then sampled from the ranges as needed.
    that starts or ends mid-flight.
 2. **Pre-label** with what already exists, to save time:
    - the v1 app (still runs on Windows) gives timelines for most videos;
-   - the stage 1 feature check on its own (heuristic thresholds) gives a second opinion.
-3. **Review** each pre-labelled timeline in the timeline editor (phase 2 uses a minimal review page,
-   later the desktop app) and fix it. Reviewing a timeline takes about a minute per video; labelling
+   - the stage 1 feature check on its own (heuristic thresholds) gives a second opinion. This is
+     what `tools/dataset` uses: the v1 app needs Windows and the old model.
+3. **Review** each pre-labelled timeline in the timeline editor (phase 2 uses a minimal review page
+   of the sampled frames, `tools/dataset`; later the desktop app's timeline editor) and fix it. Reviewing a timeline takes about a minute per video; labelling
    stills one by one took far longer.
 4. **Extract** frames: `fpvnoise dataset extract` samples frames from labelled ranges at 480 px
    height, lossless PNG, plus the next frame for stage 1 features (CLS-01, CLS-02).

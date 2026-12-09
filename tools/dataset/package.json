@@ -1,0 +1,13 @@
+{
+  "name": "@fpvnoise/dataset",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Builds the noise-detector dataset from DVR footage: pre-label, extract frames, review (docs/specs/09-dataset.md).",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "fpvnoise-dataset": "./dist/main.js" },
+  "dependencies": {
+    "@fpvnoise/core": "0.0.0",
+    "@fpvnoise/ffmpeg": "0.0.0"
+  }
+}
