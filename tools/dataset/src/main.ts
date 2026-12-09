@@ -17,7 +17,7 @@ import { HEURISTIC_VERSION, type FrameLabel, type MediaInfo } from "@fpvnoise/co
 import { createFrameSource, ffmpegTools, type FfmpegTools } from "@fpvnoise/ffmpeg";
 import { densePass, widthAt, type DensePair } from "./dense.js";
 import { extractSample } from "./extract.js";
-import { assignSplits, pickSamples, rangesFromVerdicts, sourceOf, type LabelRange, type Split } from "./plan.js";
+import { assignSplits, pickSamples, rangesFromVerdicts, SOURCE_HARDWARE, sourceOf, type LabelRange, type SourceKind, type Split } from "./plan.js";
 import { reviewPage, type ReviewTile } from "./review.js";
 
 const FRAME_HEIGHT = 480;
@@ -216,6 +216,12 @@ async function collectSamples(out: string): Promise<SampleRecord[]> {
 
 async function writeOutputs(out: string, samples: readonly SampleRecord[]): Promise<void> {
   await writeJsonl(path.join(out, "samples.jsonl"), samples);
+  // device keys are "<source>-<height>p"; describe each with the hardware that recorded it (DS-03)
+  const devices = [...new Set(samples.map((s) => s.device))].sort();
+  await writeJson(
+    path.join(out, "devices.json"),
+    Object.fromEntries(devices.map((d) => [d, SOURCE_HARDWARE[d.replace(/-\d+p$/, "") as SourceKind] ?? "unknown"])),
+  );
   const tiles: ReviewTile[] = samples.map((s) => ({
     id: s.id,
     video: `${s.device} · ${s.video}`,

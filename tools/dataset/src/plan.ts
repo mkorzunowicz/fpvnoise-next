@@ -10,6 +10,14 @@ const SOURCE_PATTERNS: readonly (readonly [RegExp, SourceKind])[] = [
   [/^\d{2}-\d{2}-\d{2} \d{2}_\d{2}_\d{2}\.mp4$/i, "dvr-dated"],
 ];
 
+/** The hardware behind each source, as far as the owner of the footage remembers it (DS-03). */
+export const SOURCE_HARDWARE: Readonly<Record<SourceKind, string>> = {
+  orqa: "Orqa goggles, built-in DVR",
+  "pict-mp4": "Eachine EV100 goggles with an add-on DVR",
+  "pict-avi": "Eachine EV100 goggles with an add-on DVR",
+  "dvr-dated": "unbranded Chinese DVR receiver with antenna",
+};
+
 /** Which analog recorder made this file, by its name; null for anything else (phones, HD cameras, edits). */
 export function sourceOf(fileName: string): SourceKind | null {
   for (const [pattern, kind] of SOURCE_PATTERNS) {

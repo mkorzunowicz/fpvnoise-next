@@ -34,6 +34,7 @@ videos.json              the chosen videos: id, path, device, split, media info
 labels/<id>.json         DS-02 label file: time ranges, pre-labelled, not yet reviewed
 prelabels/<id>.jsonl     every judged pair: time, stage 1 features, label, pNoise
 samples/<id>.jsonl       the samples of one video (the source of truth for review edits)
+devices.json             what hardware each device key (e.g. `orqa-960p`) stands for
 samples.jsonl            all samples: label, prelabel, reason, features, split, boundaryMs, frame paths
 frames/<id>/<ms>_1.png   the sample frame, 480 px high; _2.png is the next frame; _thumb.jpg for review
 review.html              the review page
