@@ -8,7 +8,7 @@
     { "id": "edit-core", "label": "Edit core source", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^packages/core/src/.*\\.ts$" } },
     { "id": "edit-ts", "label": "Edit TypeScript", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^(packages|apps)/.*\\.tsx?$" } },
     { "id": "edit-detector", "label": "Edit the detector or its training", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^(packages/core/src/classifier/|tools/training/)" } },
-    { "id": "edit-adapters", "label": "Edit a frame source or cutter", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^apps/[^/]+/src/adapters/" } },
+    { "id": "edit-adapters", "label": "Edit a frame source or cutter", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^(packages/ffmpeg/|apps/[^/]+/src/adapters/)" } },
     { "id": "edit-desktop", "label": "Edit the desktop app", "when": { "tools": ["Edit", "Write", "MultiEdit"], "file": "^apps/desktop/" } },
     { "id": "visible-ui-change", "label": "A visible UI change", "when": null },
     { "id": "new-module", "label": "Create a module", "when": null },

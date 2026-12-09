@@ -70,8 +70,11 @@ change, state the assumption in one line, and carry on.
   (preprocessing, features, stage logic), `link/`, `output/`, `library/`. Shared types are in
   `model.ts`, port interfaces in `ports.ts`, the public surface in `index.ts`. Areas import each
   other only through their own `index.ts`.
-- `apps/<name>/` (phase 3 on): `cli`, `desktop`, `mobile`. Platform code lives in
-  `apps/<name>/src/adapters/`. Apps import `@fpvnoise/core`, never its internals.
+- `packages/ffmpeg/`: the Node adapters (FFmpeg as a child process) shared by the CLI, the
+  desktop app and the dataset tools. Platform code used by one app only lives in
+  `apps/<name>/src/adapters/` (the Expo native modules, for example).
+- `apps/<name>/` (phase 3 on): `cli`, `desktop`, `mobile`. Apps import `@fpvnoise/core` and
+  `@fpvnoise/ffmpeg`, never their internals.
 - `tools/` (phase 2 on): `review/` and `training/` (Python).
 - Times are integer milliseconds everywhere; names end in `Ms`.
 - Requirement IDs (`DET-07`) in comments only where the code would otherwise look arbitrary.

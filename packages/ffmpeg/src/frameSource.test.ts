@@ -1,0 +1,82 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createFrameSource, ffmpegTools } from "./index.js";
+import { testFfmpegDir } from "./testFfmpeg.js";
+
+const tools = ffmpegTools(testFfmpegDir());
+const FPS = 25;
+const FRAMES = 30;
+const W = 64;
+const H = 48;
+
+let dir: string;
+let fixture: string;
+/** Every frame of the fixture, from one plain sequential decode: the independent truth. */
+let truth: Uint8Array[];
+
+beforeAll(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "fpvnoise-ffmpeg-"));
+  // spaces and an apostrophe in the name, as DVR folders have (docs/agents/media.md)
+  fixture = path.join(dir, "it's a clip.mkv");
+  const made = spawnSync(tools.ffmpeg, [
+    "-v", "error", "-y",
+    "-f", "lavfi", "-i", `nullsrc=s=${W}x${H}:r=${FPS}:d=${FRAMES / FPS},geq=lum='N*8':cb=128:cr=128`,
+    // a keyframe every 10 frames; scene-cut detection off, or every brightness step becomes one
+    "-c:v", "mpeg4", "-q:v", "2", "-g", "10", "-sc_threshold", "1000000000",
+    fixture,
+  ]);
+  if (made.status !== 0) throw new Error(`could not make the fixture: ${made.stderr}`);
+
+  const decoded = spawnSync(tools.ffmpeg, ["-v", "error", "-i", fixture, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], {
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const size = W * H * 3;
+  truth = Array.from({ length: decoded.stdout.length / size }, (_, i) =>
+    new Uint8Array(decoded.stdout.subarray(i * size, (i + 1) * size)),
+  );
+});
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("FFmpeg frame source", () => {
+  it("probes duration, frame duration, size and codec", async () => {
+    const media = await createFrameSource(tools).probe(fixture);
+
+    expect(media).toMatchObject({ durationMs: 1_200, frameDurationMs: 40, fps: 25, width: W, height: H, codec: "mpeg4" });
+    expect(truth).toHaveLength(FRAMES);
+  });
+
+  it("DET-02: returns the exact frame at a time, with its real time", async () => {
+    const [frame] = await createFrameSource(tools).frames(fixture, { timeMs: 400, height: H, count: 1 });
+
+    expect(frame?.timeMs).toBe(400);
+    expect(frame?.data).toEqual(truth[10]);
+  });
+
+  it("returns the first frame at or after a time between frames, and the next one", async () => {
+    const frames = await createFrameSource(tools).frames(fixture, { timeMs: 410, height: H, count: 2 });
+
+    expect(frames.map((f) => f.timeMs)).toEqual([440, 480]);
+    expect(frames[0]?.data).toEqual(truth[11]);
+    expect(frames[1]?.data).toEqual(truth[12]);
+  });
+
+  it("CLS-01: scales to the requested height, keeping the aspect ratio", async () => {
+    const [frame] = await createFrameSource(tools).frames(fixture, { timeMs: 0, height: 24, count: 1 });
+
+    expect([frame?.width, frame?.height, frame?.data.length]).toEqual([32, 24, 32 * 24 * 3]);
+  });
+
+  it("OUT-08: lists the keyframes in a range", async () => {
+    expect(await createFrameSource(tools).keyframes(fixture, 0, 1_200)).toEqual([0, 400, 800]);
+  });
+
+  it("names the file and FFmpeg's message when it fails", async () => {
+    const missing = path.join(dir, "missing.mp4");
+
+    await expect(createFrameSource(tools).probe(missing)).rejects.toThrow(/missing\.mp4/);
+  });
+});

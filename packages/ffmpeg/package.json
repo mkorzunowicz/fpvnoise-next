@@ -1,0 +1,21 @@
+{
+  "name": "@fpvnoise/ffmpeg",
+  "version": "0.0.0",
+  "description": "Node adapters for @fpvnoise/core that run FFmpeg as a separate process: frame source (and later the cutter).",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@fpvnoise/core": "0.0.0"
+  }
+}

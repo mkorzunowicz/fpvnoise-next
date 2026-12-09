@@ -24,18 +24,28 @@ docs/
   agents/       stack guides for agents, and rules.json (the als rule catalog)
   plan.md       phases, order, and the definition of done for each phase
 packages/
-  core/         platform-free TypeScript: scanning, timelines, linking, output planning
+  core/         platform-free TypeScript: scanning, timelines, classifier features
+  ffmpeg/       Node adapters that run FFmpeg as a separate process (frame source)
 apps/           (empty until their phase) cli, desktop, mobile-and-web
-tools/          (empty until phase 2) dataset extraction and model training
+tools/          dataset extraction and review (training to follow)
 ```
 
 ## Development
 
-Requires Node 22+.
+Requires Node 22+ and an **LGPL** build of FFmpeg (the adapter tests and dataset tools run it).
+Point `FPVNOISE_FFMPEG_DIR` at the folder holding `ffmpeg` and `ffprobe`, or on Windows download it
+into the git-ignored `.cache/`:
+
+```sh
+mkdir -p .cache/ffmpeg-dl && cd .cache/ffmpeg-dl
+gh release download latest -R BtbN/FFmpeg-Builds -p 'ffmpeg-n9.1-latest-win64-lgpl-9.1.zip' -p checksums.sha256
+grep 'win64-lgpl-9.1.zip' checksums.sha256 | sha256sum -c - && unzip -q ffmpeg-n9.1-latest-win64-lgpl-9.1.zip
+cd ../..
+```
 
 ```sh
 npm install
-npm run typecheck
+npm run typecheck   # also builds packages/*/dist, which tests of dependent packages import
 npm test
 ```
 

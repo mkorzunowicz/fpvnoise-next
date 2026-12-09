@@ -1,9 +1,10 @@
 # Media adapters (FFmpeg and platform media APIs)
 
-Hazards in the code that decodes frames and cuts files: the `adapters/` folders of the CLI and
-desktop app (FFmpeg), and later the web (WebCodecs, ffmpeg.wasm) and mobile native modules.
+Hazards in the code that decodes frames and cuts files: `packages/ffmpeg/` (Node, shared by the
+CLI, desktop app and dataset tools), and later the web (WebCodecs, ffmpeg.wasm) and the mobile
+native modules under `apps/<name>/src/adapters/`.
 Spec: [10-platform-adapters](../specs/10-platform-adapters.md) and [06-output](../specs/06-output.md).
-Applies from phase 3. Every line here is a v1 bug or a spec rule.
+Every line here is a v1 bug, a spec rule, or something learned building the adapter.
 
 ## Running FFmpeg
 - Start `ffmpeg`/`ffprobe` with an **argument array** (`spawn(bin, args)`), never a shell string.
@@ -39,7 +40,20 @@ Applies from phase 3. Every line here is a v1 bug or a spec rule.
   loading the FFmpeg libraries into the app process, changes the whole project's licence
   obligations: ask before either.
 
+## Learned building packages/ffmpeg
+- The real time of a returned frame comes from the `showinfo` filter's `pts_time` with `-copyts`;
+  never assume the frame is at the requested time.
+- Keyframes come from packet flags (`-show_entries packet=pts_time,flags`, `K`), not
+  `-skip_frame nokey`, which some decoders ignore (mpeg4 returned every frame).
+- A contact sheet made with the `fps` filter does not show the frame at exactly that time. To
+  check what the adapter returns, write its frames out and look at them.
+
 ## Testing
-- Adapters are tested against small fixture videos with a burned-in frame counter (PA-01), on
-  Windows, macOS and Linux in CI. A test that only runs on the developer's OS does not prove an
-  adapter.
+- Adapter tests generate their fixture with FFmpeg (`lavfi` with `geq=lum='N*8'`, so brightness
+  encodes the frame number) and compare against one plain sequential decode of the same file:
+  an independent truth, not the adapter checking itself. Generating with a GOP needs
+  `-sc_threshold 1000000000`, or every brightness step becomes a keyframe.
+- Tests find FFmpeg through `FPVNOISE_FFMPEG_DIR` or `.cache/ffmpeg-dl/`, and fail (not skip)
+  without it, so a missing FFmpeg never reads as a pass.
+- In CI they must run on Windows, macOS and Linux (PA-01). A test that only runs on the
+  developer's OS does not prove an adapter.

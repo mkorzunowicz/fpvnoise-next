@@ -16,3 +16,6 @@ datasets/
 
 # als: session recordings and reports are local
 .agent/
+
+# local tool downloads (FFmpeg for development)
+.cache/

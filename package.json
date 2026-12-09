@@ -10,8 +10,8 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/core",
-    "typecheck": "tsc -b packages/core && tsc -p packages/core/tsconfig.test.json",
+    "build": "tsc -b packages/core packages/ffmpeg",
+    "typecheck": "tsc -b packages/core packages/ffmpeg && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json",
     "test": "vitest run"
   },
   "devDependencies": {
