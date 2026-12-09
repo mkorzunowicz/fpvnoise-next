@@ -19,3 +19,8 @@ datasets/
 
 # local tool downloads (FFmpeg for development)
 .cache/
+
+# Python (tools/training)
+.venv/
+__pycache__/
+.pytest_cache/

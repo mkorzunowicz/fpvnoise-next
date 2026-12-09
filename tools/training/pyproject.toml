@@ -1,0 +1,10 @@
+[project]
+name = "fpvtrain"
+version = "0.0.0"
+description = "Trains the fpvnoise detector (docs/specs/09-dataset.md)"
+license = "MIT"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

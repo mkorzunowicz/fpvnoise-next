@@ -1,0 +1,43 @@
+"""python -m fpvtrain stage1 --dataset <dir> --out <dir> --version <v>"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import data, report, stage1
+
+
+def run_stage1(args):
+    rows = data.load(args.dataset)
+    unreviewed = sum(not r.get("reviewed") for r in rows)
+    if unreviewed:
+        print(f"{unreviewed} samples are not reviewed yet; their labels are the heuristic's guesses", file=sys.stderr)
+    fit_rows = [r for r in rows if r["split"] in ("train", "val")]
+    bundle = stage1.train(fit_rows, version=args.version, max_kept_noise=args.max_kept_noise)
+    scores = report.build(bundle, rows)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "stage1.json").write_text(json.dumps(bundle, indent=2) + "\n")
+    (out / "stage1-report.json").write_text(json.dumps(scores, indent=2) + "\n")
+    (out / "stage1-report.md").write_text(report.markdown(scores))
+    print(report.markdown(scores))
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="fpvtrain")
+    commands = parser.add_subparsers(dest="command", required=True)
+    s1 = commands.add_parser("stage1", help="fit stage 1 and export stage1.json (DS-07)")
+    s1.add_argument("--dataset", required=True, help="a dataset folder written by tools/dataset")
+    s1.add_argument("--out", required=True, help="the bundle folder to write")
+    s1.add_argument("--version", required=True, help="detectorVersion part for stage 1 (CLS-11)")
+    s1.add_argument("--max-kept-noise", type=float, default=stage1.MAX_KEPT_NOISE,
+                    help="share of cut frames stage 1 may call clean")
+    args = parser.parse_args(argv)
+    return {"stage1": run_stage1}[args.command](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

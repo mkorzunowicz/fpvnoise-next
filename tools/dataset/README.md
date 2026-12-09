@@ -51,5 +51,5 @@ review.html              the review page
 A sample counts as reviewed (`reviewed: true`) once it was edited or approved. The page opens on
 "to review", which hides both.
 
-`boundaryMs` is the distance to the nearest pre-label boundary: training drops frames within 5 s of
-one (DS-06).
+`boundaryMs` is the distance to the nearest pre-label boundary: training drops unreviewed frames
+within 5 s of one (DS-06).

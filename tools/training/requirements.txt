@@ -1,0 +1,7 @@
+# Python 3.11. numpy and scipy: BSD-3; scikit-learn: BSD-3; joblib: BSD-3; threadpoolctl: BSD-3; pytest: MIT.
+numpy==2.4.6
+scikit-learn==1.9.1
+scipy==1.17.1
+joblib==1.6.0
+threadpoolctl==3.8.0
+pytest==8.4.2

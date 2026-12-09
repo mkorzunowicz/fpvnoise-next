@@ -41,8 +41,11 @@ Frames are then sampled from the ranges as needed.
 - **DS-05** The test set includes at least one video from each device. Where possible, one device is
   held out entirely, to measure how the model does on goggles it has never seen. That is v1's
   failure mode.
-- **DS-06** Frames within 5 s of a label boundary are excluded from training, because the label is
-  uncertain there. They are kept in the test set to measure boundary accuracy.
+- **DS-06** Frames taken from a time-range label within 5 s of its boundary are excluded from
+  training, because the label is uncertain there. They are kept in the test set to measure
+  boundary accuracy. A frame whose label a person checked on its own (reviewed on the review page)
+  is not uncertain and stays in training: most noise runs are shorter than 10 s, so the margin
+  would otherwise drop nearly all noise and every blank frame (v0: 255 of 291 noise frames).
 
 ## Training (tools/training, Python)
 
