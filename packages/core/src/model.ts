@@ -6,6 +6,14 @@
 /** What one moment of video is. Noise and blank are cut; clean and breakup are kept (03-classifier). */
 export type FrameLabel = "clean" | "breakup" | "noise" | "blank";
 
+/** The classifier's answer for one moment of video. CLS-10. */
+export interface FrameVerdict {
+  label: FrameLabel;
+  /** Probability of noise or blank, for display and debugging only. */
+  pNoise: number;
+  stage: "features" | "cnn";
+}
+
 /** A kept range of one video, half-open: [startMs, endMs). TL-01. */
 export interface Segment {
   startMs: number;

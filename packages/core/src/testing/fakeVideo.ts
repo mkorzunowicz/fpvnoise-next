@@ -1,0 +1,77 @@
+/**
+ * A scripted video for tests: a frame grid, and the time ranges that are noise (or another label).
+ * Its frame source behaves like a real one (frames start on the grid, a request returns the first
+ * frame at or after the requested time), and its classifier reads the label back out of the frame,
+ * so a scanner under test only ever sees the ports.
+ */
+import type { FrameLabel, FrameVerdict, MediaInfo } from "../model.js";
+import type { FrameRequest, FrameSource, RgbFrame } from "../ports.js";
+
+export interface FakeVideoScript {
+  durationMs: number;
+  /** Defaults to 40 ms (25 fps). */
+  frameMs?: number;
+  /** Half-open ranges with a label other than clean. A frame takes the label of the range its start falls in. */
+  ranges?: Array<{ startMs: number; endMs: number; label: FrameLabel }>;
+}
+
+const LABELS: readonly FrameLabel[] = ["clean", "breakup", "noise", "blank"];
+
+export interface FakeVideo {
+  source: FrameSource;
+  classify: (frames: RgbFrame[]) => Promise<FrameVerdict>;
+  /** Times of every frame the scanner asked to classify, in order. */
+  classified: number[];
+}
+
+export function fakeVideo(script: FakeVideoScript): FakeVideo {
+  const frameMs = script.frameMs ?? 40;
+  const frameCount = Math.ceil(script.durationMs / frameMs);
+  const frameTime = (k: number): number => Math.round(k * frameMs);
+  const labelAt = (timeMs: number): FrameLabel =>
+    script.ranges?.find((r) => r.startMs <= timeMs && timeMs < r.endMs)?.label ?? "clean";
+
+  const frameAt = (k: number): RgbFrame => {
+    const timeMs = frameTime(k);
+    return { timeMs, width: 1, height: 1, data: Uint8Array.of(LABELS.indexOf(labelAt(timeMs)), 0, 0) };
+  };
+
+  const media: MediaInfo = {
+    durationMs: script.durationMs,
+    frameDurationMs: frameMs,
+    width: 720,
+    height: 480,
+    fps: 1000 / frameMs,
+    codec: "h264",
+    container: "mp4",
+  };
+
+  const classified: number[] = [];
+
+  const source: FrameSource = {
+    probe: async () => media,
+    frames: async (_uri: string, request: FrameRequest) => {
+      // Math.max also turns the -0 that Math.ceil gives for tiny negatives into 0
+      let k = Math.max(0, Math.ceil(request.timeMs / frameMs - 1e-9));
+      while (frameTime(k) < request.timeMs) k += 1;
+      if (k >= frameCount) {
+        throw new RangeError(`asked for a frame at ${request.timeMs} ms, after the last frame`);
+      }
+      const frames = [frameAt(k)];
+      if (request.count === 2 && k + 1 < frameCount) frames.push(frameAt(k + 1));
+      return frames;
+    },
+    keyframes: async () => [],
+  };
+
+  const classify = async (frames: RgbFrame[]): Promise<FrameVerdict> => {
+    const frame = frames[0];
+    if (!frame) throw new Error("classify called with no frames");
+    classified.push(frame.timeMs);
+    const label = LABELS[frame.data[0] ?? 0] ?? "clean";
+    const isNoise = label === "noise" || label === "blank";
+    return { label, pNoise: isNoise ? 1 : 0, stage: "features" };
+  };
+
+  return { source, classify, classified };
+}

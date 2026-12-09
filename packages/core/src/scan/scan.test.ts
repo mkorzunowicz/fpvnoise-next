@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import { fakeVideo } from "../testing/fakeVideo.js";
+import { ScanCancelledError, scanVideo, type ScanProgress, type RawSegment } from "./index.js";
+
+const FIVE_MINUTES = 300_000;
+
+describe("scanVideo", () => {
+  it("keeps the whole video when there is no noise", async () => {
+    const video = fakeVideo({ durationMs: FIVE_MINUTES });
+
+    const result = await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    expect(result.segments).toEqual([{ startMs: 0, endMs: FIVE_MINUTES }]);
+  });
+
+  it("DET-02: finds noise boundaries to the exact frame", async () => {
+    // noise from the frame at 100_000 up to (not including) the frame at 130_000
+    const video = fakeVideo({
+      durationMs: FIVE_MINUTES,
+      ranges: [{ startMs: 100_000, endMs: 130_000, label: "noise" }],
+    });
+
+    const result = await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    expect(result.segments).toEqual([
+      { startMs: 0, endMs: 100_000 },
+      { startMs: 130_000, endMs: FIVE_MINUTES },
+    ]);
+  });
+
+  it("typical DVR file: noise before and after the flight, boundaries between frames", async () => {
+    const video = fakeVideo({
+      durationMs: FIVE_MINUTES,
+      ranges: [
+        { startMs: 0, endMs: 12_010, label: "noise" },
+        { startMs: 100_000, endMs: 101_000, label: "breakup" },
+        { startMs: 250_005, endMs: FIVE_MINUTES, label: "blank" },
+      ],
+    });
+
+    const result = await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    // the frame at 12_000 is still noise; the one at 250_000 is still footage
+    expect(result.segments).toEqual([{ startMs: 12_040, endMs: 250_040 }]);
+  });
+
+  it("classifies a few dozen frames, not every frame", async () => {
+    const video = fakeVideo({
+      durationMs: FIVE_MINUTES,
+      ranges: [{ startMs: 100_000, endMs: 130_000, label: "noise" }],
+    });
+
+    await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    // 61 coarse samples + about 7 per boundary, against 7_500 frames in the video
+    expect(video.classified.length).toBeLessThan(100);
+  });
+
+  it("works on a fractional frame grid (29.97 fps)", async () => {
+    const frameMs = 1000 / 29.97;
+    const video = fakeVideo({
+      durationMs: 60_000,
+      frameMs,
+      ranges: [{ startMs: 20_000, endMs: 40_000, label: "noise" }],
+    });
+
+    const result = await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    // frame 600 starts at 20_020 ms (20_000 falls inside frame 599), frame 1199 at 40_007 ms
+    expect(result.segments).toEqual([
+      { startMs: 0, endMs: 20_020 },
+      { startMs: 40_007, endMs: 60_000 },
+    ]);
+  });
+
+  it("returns every classified frame in time order, for the confidence strip", async () => {
+    const video = fakeVideo({ durationMs: 20_000, ranges: [{ startMs: 8_000, endMs: 20_000, label: "noise" }] });
+
+    const { verdicts } = await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    const times = verdicts.map((v) => v.timeMs);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(verdicts[0]).toEqual({ timeMs: 0, label: "clean", pNoise: 0 });
+    expect(verdicts.at(-1)).toEqual({ timeMs: 19_960, label: "noise", pNoise: 1 });
+  });
+});
+
+describe("scanVideo while it runs", () => {
+  const noisyMiddle = () =>
+    fakeVideo({ durationMs: FIVE_MINUTES, ranges: [{ startMs: 100_000, endMs: 130_000, label: "noise" }] });
+
+  it("DET-07: stops classifying and rejects once cancelled", async () => {
+    const video = noisyMiddle();
+    const controller = new AbortController();
+    const classify: typeof video.classify = async (frames) => {
+      if (video.classified.length === 10) controller.abort();
+      return video.classify(frames);
+    };
+
+    const scan = scanVideo("v.mp4", { source: video.source, classify }, { stepMs: 5_000, signal: controller.signal });
+
+    await expect(scan).rejects.toBeInstanceOf(ScanCancelledError);
+    expect(video.classified.length).toBe(11);
+  });
+
+  it("DET-08: reports each segment as soon as both its ends are known", async () => {
+    const video = noisyMiddle();
+    const reported: Array<{ segment: RawSegment; classifiedSoFar: number }> = [];
+
+    const result = await scanVideo("v.mp4", video, {
+      stepMs: 5_000,
+      onSegment: (segment) => reported.push({ segment, classifiedSoFar: video.classified.length }),
+    });
+
+    expect(reported.map((r) => r.segment)).toEqual(result.segments);
+    expect(reported[0]?.classifiedSoFar).toBeLessThan(video.classified.length / 2);
+  });
+
+  it("DET-08: reports progress through the video, ending at its duration", async () => {
+    const video = noisyMiddle();
+    const progress: ScanProgress[] = [];
+
+    await scanVideo("v.mp4", video, { stepMs: 5_000, onProgress: (p) => progress.push(p) });
+
+    const done = progress.map((p) => p.doneMs);
+    expect(done).toEqual([...done].sort((a, b) => a - b));
+    expect(new Set(progress.map((p) => p.phase))).toEqual(new Set(["coarse", "refine"]));
+    expect(progress.at(-1)).toEqual({ phase: "coarse", doneMs: FIVE_MINUTES, durationMs: FIVE_MINUTES });
+  });
+});
