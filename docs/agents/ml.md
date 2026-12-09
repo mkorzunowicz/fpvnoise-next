@@ -15,6 +15,17 @@ phase 2; until `tools/training/` exists, the dataset and eval set below are the 
 - Losing footage is worse than keeping noise: a change that lowers kept noise but raises lost
   flight time is a regression unless the user agrees otherwise.
 
+## What the footage taught (2026-12-09 calibration)
+- Synthetic white noise is a poor stand-in for real static: after the DVR's H.264, static scores a
+  Laplacian ratio of about 1-2 (not 20), and footage 0.02-0.1, up to 0.55 on flat frames. Tune and
+  test against real frames, not generated ones.
+- There are several kinds of signal loss: bright static, dark static (nearly black, faint bands),
+  flat grey screens, and breakup (colour bands with the scene visible). Low brightness spread alone
+  is not "blank": the grey CRASH FLIP screen is footage.
+- Resolutions in one archive range from 640×480 to 1280×960, at 25 to 60 fps.
+- `heuristicVerdict` in `packages/core/src/classifier/` only pre-labels the dataset. Do not ship it
+  as the detector or tune it to win the eval.
+
 ## One preprocessing, everywhere
 - Preprocessing (scale to 480 px height, luma, the three 224×224 crops, ImageNet normalisation)
   is defined once in the core (CLS-04). The Python training code mirrors it, and the golden
