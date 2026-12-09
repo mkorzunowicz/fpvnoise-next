@@ -1,0 +1,69 @@
+/**
+ * What each platform implements for the core. Spec: docs/specs/10-platform-adapters.md.
+ * The video player is deliberately not a port: detection never drives the UI player.
+ */
+import type { MediaInfo, OutputFile } from "./model.js";
+
+/**
+ * The part of `AbortSignal` the core relies on. Declared here because the core compiles without
+ * DOM or Node types; any platform's `AbortSignal` satisfies it. DET-07, OUT-12.
+ */
+export interface CancelSignal {
+  readonly aborted: boolean;
+  addEventListener(type: "abort", listener: () => void, options?: { once?: boolean }): void;
+  removeEventListener(type: "abort", listener: () => void): void;
+}
+
+/** An uncompressed frame, RGB24, row-major, no padding (width * height * 3 bytes). CLS-01. */
+export interface RgbFrame {
+  /** Actual presentation time of this frame, which may differ from the requested time. DET-02. */
+  timeMs: number;
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+export interface FrameRequest {
+  timeMs: number;
+  /** Output height in pixels; width keeps the aspect ratio. The classifier uses 480. */
+  height: number;
+  /** 1 for a single frame, 2 for the frame plus the next one (stage 1 features). */
+  count: 1 | 2;
+}
+
+export interface FrameSource {
+  probe(uri: string, signal?: CancelSignal): Promise<MediaInfo>;
+  /** Frames starting at the first frame whose time is >= request.timeMs. */
+  frames(uri: string, request: FrameRequest, signal?: CancelSignal): Promise<RgbFrame[]>;
+  /** Keyframe times in [fromMs, toMs], used to place stream-copy cuts. OUT-08. */
+  keyframes(uri: string, fromMs: number, toMs: number, signal?: CancelSignal): Promise<number[]>;
+}
+
+/** Float32 tensor in NCHW layout. */
+export interface Tensor {
+  dims: readonly number[];
+  data: Float32Array;
+}
+
+/** Runs the stage 2 ONNX model. Preprocessing happens in the core, not here. CLS-04, CLS-08. */
+export interface CnnRunner {
+  load(model: Uint8Array | string): Promise<void>;
+  /** Returns logits, shape [batch, 4] in label order clean, breakup, noise, blank. */
+  run(input: Tensor, signal?: CancelSignal): Promise<Tensor>;
+  dispose(): Promise<void>;
+}
+
+export interface CutProgress {
+  file: OutputFile;
+  doneMs: number;
+  totalMs: number;
+}
+
+/** Writes one output file by stream copy. Must follow OUT-06…OUT-11 (temp file, verify, rename). */
+export interface Cutter {
+  write(
+    file: OutputFile,
+    options: { overwrite: boolean; onProgress?: (p: CutProgress) => void },
+    signal?: CancelSignal,
+  ): Promise<{ path: string; sizeBytes: number; durationMs: number }>;
+}

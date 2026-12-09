@@ -1,0 +1,57 @@
+# 06 — Output (cutting and joining)
+
+## Output plan
+
+The core turns the library into an **output plan**: a list of files to write, where each file is
+an ordered list of parts. A plain cut is a file with one part. A flight across a chain is a file
+with several parts from several videos. The platform cutter only executes the plan.
+
+```ts
+interface OutputPart { source: string; startMs: number; endMs: number }
+interface OutputFile { path: string; parts: OutputPart[] }
+```
+
+v1 did splitting and merging as two interleaved steps with temporary files, which is where its
+chain bugs came from. Building the whole plan first lets the core validate it and lets tests check
+it without touching any files.
+
+- **OUT-01** `planOutput(library, options)` is a pure core function. Tests cover single segments,
+  chains of 2, 3 and 4 videos, pass-through videos (LNK-08), and videos with no segments.
+- **OUT-02** Planning fails with a clear reason (and writes nothing) if a link points to a video
+  that is missing, unscanned, or not compatible for stream copy (LNK-02).
+
+## Naming and location
+
+- **OUT-03** The default output folder is `split/` next to the source video. It MAY be set to any
+  folder.
+- **OUT-04** Default name: `<first source name>_<n>.<ext>`, with `n` counting flights from 1 in
+  each source video's order. A flight that spans videos takes the name of the video where it
+  starts. The pattern SHOULD be configurable.
+- **OUT-05** Existing files are never overwritten silently. The default is to skip with a warning;
+  "overwrite" is an explicit option.
+
+## Writing files
+
+- **OUT-06** Output is stream copy only (no re-encoding), so quality is identical to the source.
+- **OUT-07** Times are passed to the cutter in milliseconds; nothing in the chain rounds them to
+  seconds (v1 lost up to 1 s at each end).
+- **OUT-08** Stream copy can only start a file on a keyframe. By default the start is moved back to
+  the previous keyframe, so the file begins with a few frames of noise rather than a corrupt or
+  frozen picture. The end is exact. A later *smart cut* option MAY re-encode only the first partial
+  GOP for an exact start.
+- **OUT-09** Each output file is written to a temporary name and renamed only after the cutter
+  reports success **and** a probe of the result shows the expected duration (within one GOP).
+  On failure, the temporary file is removed and nothing else is touched.
+- **OUT-10** Source videos are never modified, moved or deleted by this process.
+- **OUT-11** Temporary files (such as FFmpeg concat lists) live in the OS temp folder, have unique
+  names, and are always removed. (v1 reused a fixed `merge.txt` in the FFmpeg folder.)
+- **OUT-12** Output is cancellable between files and SHOULD be cancellable within a file. Cancelling
+  leaves only completed files.
+- **OUT-13** The result of a batch is a report listing each output file with its parts, its size,
+  and the space saved compared to the sources.
+
+## Optional: removing the originals
+
+- **OUT-14** The app MAY offer to delete or move source videos after a successful batch, to
+  actually free the space. This MUST be a separate, explicit step that lists the files and asks for
+  confirmation. It is not part of the first release.

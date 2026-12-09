@@ -1,0 +1,46 @@
+# 10 — Platform adapters
+
+The core needs three things from a platform. Each platform implements them once; everything else
+(scanning, timelines, linking, planning, preprocessing, stage 1) is shared core code. The
+interfaces live in [packages/core/src/ports.ts](../../packages/core/src/ports.ts).
+
+| Port | Job |
+|---|---|
+| `FrameSource` | Probe a video; return the frame(s) at a time as RGB24 at a given height |
+| `CnnRunner` | Run the stage 2 ONNX model on a tensor |
+| `Cutter` | Execute one `OutputFile` from the output plan; report keyframe times |
+
+The player is **not** a port. Playback is UI, and each app uses its platform's player.
+
+## Implementations
+
+| Port | Desktop (Electron / CLI, Node) | Web | iOS (Expo native module) | Android (Expo native module) |
+|---|---|---|---|---|
+| `FrameSource` | `ffmpeg`/`ffprobe` child process: `-ss T -i f -frames:v 2 -vf scale=-2:480 -f rawvideo -pix_fmt rgb24 pipe:1` | WebCodecs + mp4box.js for MP4/MOV; ffmpeg.wasm fallback for AVI/TS | `AVAssetImageGenerator`, zero time tolerance | `MediaMetadataRetriever.getFrameAtTime(OPTION_CLOSEST)`, or `MediaCodec` for speed |
+| `CnnRunner` | `onnxruntime-node` | `onnxruntime-web` (WebGPU, WASM fallback) | `onnxruntime-react-native` | `onnxruntime-react-native` |
+| `Cutter` | `ffmpeg -c copy` (concat demuxer for multi-part files) | ffmpeg.wasm `-c copy`; save with the File System Access API or a download | `AVMutableComposition` + `AVAssetExportSession` passthrough | Media3 `Transformer` (trim optimisation) or `MediaExtractor` + `MediaMuxer` |
+| Formats | Everything FFmpeg reads | MP4/MOV fast; AVI/TS slower via wasm | MP4/MOV only | MP4 (and what MediaExtractor reads) |
+
+- **PA-01** Every adapter MUST pass the shared adapter test suite: probe accuracy, frame at an
+  exact time (checked against fixture videos with a visible frame counter), keyframe reporting,
+  cut accuracy, and the classifier golden fixtures (CLS-12).
+- **PA-02** Adapters own and release native resources (decoders, frame buffers). A long batch MUST
+  run with flat memory use.
+- **PA-03** On desktop, FFmpeg is a bundled LGPL build run as a separate process, never linked into
+  the app. See [ADR 0004](../adr/0004-license-mit-with-lgpl-ffmpeg.md).
+
+## Notes per platform
+
+**Web.** WebCodecs needs the video demuxed in JavaScript, which mp4box.js does for MP4/MOV.
+ffmpeg.wasm reads files from a mounted `File` without copying them but builds the output in
+memory, which limits output files to roughly 2 GB, more than enough for flights. The File System
+Access API (to write next to the source) is Chromium-only; other browsers download the result.
+
+**Mobile.** FFmpegKit, the usual way to get FFmpeg on mobile, was retired in 2025 and its
+binaries withdrawn, so mobile uses the operating system's media APIs. AVFoundation and Android's
+media stack do not read AVI/MJPEG; the app says so for those files instead of failing silently.
+Videos come from the Files app or the system picker (SD card readers work on both).
+
+**One UI for web and mobile.** Expo builds for iOS, Android and the web from one React Native
+codebase, and picks adapter files by platform extension (`frameSource.web.ts`,
+`frameSource.native.ts`). See [plan](../plan.md), phases 5–6.

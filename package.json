@@ -1,0 +1,21 @@
+{
+  "name": "fpvnoise-next",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/core",
+    "typecheck": "tsc -b packages/core",
+    "test": "vitest run --typecheck --passWithNoTests"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

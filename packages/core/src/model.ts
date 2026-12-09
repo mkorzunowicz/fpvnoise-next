@@ -1,0 +1,76 @@
+/**
+ * Shared data model. All times are integer milliseconds.
+ * Spec references: docs/specs/01-library.md, 04-timeline.md, 06-output.md.
+ */
+
+/** What one moment of video is. Noise and blank are cut; clean and breakup are kept (03-classifier). */
+export type FrameLabel = "clean" | "breakup" | "noise" | "blank";
+
+/** A kept range of one video, half-open: [startMs, endMs). TL-01. */
+export interface Segment {
+  startMs: number;
+  endMs: number;
+  origin: "detected" | "manual";
+}
+
+/** Facts about a video file, from probing it. LIB-05. */
+export interface MediaInfo {
+  durationMs: number;
+  /** Duration of one frame, used for bisection precision and frame stepping. */
+  frameDurationMs: number;
+  width: number;
+  height: number;
+  fps: number;
+  codec: string;
+  container: string;
+}
+
+/** Record of the scan that produced a timeline. LIB-14, CLS-11. */
+export interface ScanInfo {
+  detectorVersion: string;
+  stepMs: number;
+  finishedAt: string;
+}
+
+/** Kept segments of one video. Sorted, non-overlapping, within [0, durationMs]. TL-01. */
+export interface Timeline {
+  durationMs: number;
+  segments: Segment[];
+  scan?: ScanInfo;
+  /** True once the user changed a detected timeline. TL-03. */
+  edited: boolean;
+}
+
+export type EntryState = "not-scanned" | "scanning" | "scanned" | "edited" | "missing" | "error";
+
+/** One video in the library. LIB-12. */
+export interface LibraryEntry {
+  path: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  media?: MediaInfo;
+  timeline?: Timeline;
+  /** Path of the video this one's last segment continues into. 05-linking. */
+  next?: string;
+  error?: string;
+}
+
+/** On-disk library format. LIB-12. */
+export interface LibraryFile {
+  format: "fpvnoise-library";
+  version: 1;
+  entries: LibraryEntry[];
+}
+
+/** One piece of an output file. 06-output. */
+export interface OutputPart {
+  source: string;
+  startMs: number;
+  endMs: number;
+}
+
+/** One file to write: a single cut, or a flight joined across linked videos. OUT-01. */
+export interface OutputFile {
+  path: string;
+  parts: OutputPart[];
+}

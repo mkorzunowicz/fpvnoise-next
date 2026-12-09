@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+.DS_Store
+
+# Video, frames and models are large: keep them out of git (use LFS or releases for models)
+*.mp4
+*.MP4
+*.mov
+*.avi
+# .ts DVR files share TypeScript's extension: keep test videos under fixtures/video/ instead
+fixtures/video/
+datasets/
+*.onnx
+
