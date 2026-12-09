@@ -1,0 +1,44 @@
+# Machine learning (detector)
+
+Hazards in the noise detector: training in `tools/training/` (Python), and the stage 1 features,
+preprocessing and stage 2 runner in `packages/core/src/classifier/`. The specs are
+[03-classifier](../specs/03-classifier.md) and [09-dataset](../specs/09-dataset.md). Applies from
+phase 2; until `tools/training/` exists, the dataset and eval set below are the first tasks.
+
+## Claims need the eval set
+- "Detects better" is a claim about **lost flight time** and **kept noise time** on the test set,
+  per device (DS-09, DS-10). Before changing preprocessing, features, thresholds, augmentation or
+  the model, report those numbers before and after. One change per comparison.
+- The test set is split **by video**, never by frame (DS-04). Moving a video between splits, or
+  sampling frames from a test video into training, invalidates every earlier number. v1's 99.7%
+  was most likely this leak.
+- Losing footage is worse than keeping noise: a change that lowers kept noise but raises lost
+  flight time is a regression unless the user agrees otherwise.
+
+## One preprocessing, everywhere
+- Preprocessing (scale to 480 px height, luma, the three 224×224 crops, ImageNet normalisation)
+  is defined once in the core (CLS-04). The Python training code mirrors it, and the golden
+  fixtures (CLS-12) prove the two agree. Changing either side without the other, or without
+  re-running the fixtures, silently breaks the model on every platform.
+- Never JPEG-encode or resize a frame between the frame source and the classifier. v1 did both,
+  and that is part of why it failed on unfamiliar resolutions.
+- Any change to weights, thresholds, features or the ONNX file bumps `detectorVersion` (CLS-11);
+  the library uses it to decide which videos to re-scan.
+
+## Artifacts and data
+- `.onnx` files, datasets and frames stay out of git (`.gitignore` covers `*.onnx`,
+  `datasets/`). Models ship as release assets with a SHA-256 in a checked-in manifest.
+- Pretrained weights need a licence that allows redistribution in an MIT project (DS-08); record
+  source and licence in the model card. "Downloads the latest" is not allowed.
+- Seeds fixed and logged for training and for the dataset split.
+- Users' videos never go into fixtures, logs or issues without their explicit consent (DS-11).
+
+## Running the model
+- Load the ONNX session once per process and reuse it; a scan calls it hundreds of times.
+- Inference never runs on a UI thread. In Electron that means the scan worker (see the
+  [Electron guide](electron.md)), not the main process event loop or a renderer.
+- `onnxruntime-node` is a native module: it needs the Electron rebuild and `asarUnpack`. The web
+  build uses `onnxruntime-web` (WebGPU, falling back to WASM); mobile uses
+  `onnxruntime-react-native`. All three must pass the same golden fixtures.
+- If the runtime cannot load, fall back to stage 1 only and tell the user (CLS-14). Never crash
+  the scan.
