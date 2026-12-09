@@ -7,7 +7,7 @@ become training data once a person has reviewed them.
 ```sh
 export FPVNOISE_FFMPEG_DIR=/path/to/lgpl/ffmpeg/bin   # see the root README
 npm run dataset -- extract --archive /path/to/footage --out /path/to/datasets/v0 [--per-device 10] [--concurrency 3]
-# open <out>/review.html, tap frames to fix labels, press "Export edits"
+# open <out>/review.html: tap frames to fix labels, "Approve" videos whose frames are right, then "Export"
 npm run dataset -- apply-review --out /path/to/datasets/v0 --corrections ~/Downloads/corrections.json
 npm run dataset -- review --out /path/to/datasets/v0   # rebuild review.html and samples.jsonl
 ```
@@ -39,6 +39,9 @@ samples.jsonl            all samples: label, prelabel, reason, features, split, 
 frames/<id>/<ms>_1.png   the sample frame, 480 px high; _2.png is the next frame; _thumb.jpg for review
 review.html              the review page
 ```
+
+A sample counts as reviewed (`reviewed: true`) once it was edited or approved. The page opens on
+"to review", which hides both.
 
 `boundaryMs` is the distance to the nearest pre-label boundary: training drops frames within 5 s of
 one (DS-06).

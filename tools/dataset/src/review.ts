@@ -1,7 +1,7 @@
 /**
  * The minimal review page of spec 09 ("Review", phase 2): every sample's thumbnail with its label.
- * Tap a tile to cycle its label; corrections are kept in the browser and exported as JSON for
- * `apply-review`. One self-contained file that opens from disk, no network.
+ * Tap a tile to cycle its label, or approve a video's frames as they are; edits and approvals are
+ * kept in the browser and exported as JSON for `apply-review`. One self-contained file that opens from disk, no network.
  */
 import type { FrameLabel } from "@fpvnoise/core";
 
@@ -15,6 +15,8 @@ export interface ReviewTile {
   readonly pNoise: number;
   readonly thumb: string;
   readonly frame: string;
+  /** Already reviewed in an earlier pass. */
+  readonly reviewed: boolean;
 }
 
 /** JSON inside a <script> must not contain "</": it would end the script early. */
@@ -50,6 +52,9 @@ export function reviewPage(datasetName: string, tiles: readonly ReviewTile[]): s
   .tile .label { font-weight: 700; }
   .tile .time { color: var(--muted); font-variant-numeric: tabular-nums; }
   .tile.changed::after { content: "edited"; position: absolute; top: 4px; right: 4px; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--fg); color: var(--bg); }
+  .tile.approved::after { content: "✓ ok"; position: absolute; top: 4px; right: 4px; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--clean); color: var(--bg); }
+  .video { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 0 8px; }
+  .video h2 { margin: 0; }
   .tile a { position: absolute; top: 4px; left: 4px; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: rgba(0,0,0,.6); color: #fff; text-decoration: none; }
   ${(["clean", "noise", "blank", "breakup"] as const).map((l) => `.tile[data-label="${l}"] { border-color: var(--${l}); } .tile[data-label="${l}"] .label { color: var(--${l}); }`).join("\n  ")}
 </style>
@@ -58,7 +63,7 @@ export function reviewPage(datasetName: string, tiles: readonly ReviewTile[]): s
 <header>
   <h1>Review: <span id="name"></span></h1>
   <div class="bar" id="filters"></div>
-  <p class="hint">Tap a frame to change its label: clean → noise → blank → breakup. "full" opens the 480 px frame. Edits stay in this browser until you export them.</p>
+  <p class="hint">Tap a frame to change its label: clean → noise → blank → breakup. "full" opens the 480 px frame. When a video's frames are right, press "Approve" so they count as checked. Edits and approvals stay in this browser until you export them.</p>
 </header>
 <main id="videos"></main>
 <script>
@@ -67,18 +72,22 @@ const TILES = ${scriptJson(tiles)};
 const ORDER = ["clean", "noise", "blank", "breakup"];
 const KEY = "fpvnoise-review:" + NAME;
 const edits = JSON.parse(localStorage.getItem(KEY) || "{}");
-let filter = "all";
+const approved = new Set(JSON.parse(localStorage.getItem(KEY + ":approved") || "[]"));
+const saveApproved = () => localStorage.setItem(KEY + ":approved", JSON.stringify([...approved]));
+let filter = "to review";
+const isReviewed = (t) => t.reviewed || approved.has(t.id) || t.id in edits;
 
 const labelOf = (t) => edits[t.id] || t.label;
 const timeText = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-const matches = (t) => filter === "all" || (filter === "edited" ? t.id in edits : filter === "unsure" ? t.reason === "unsure" : labelOf(t) === filter);
+const matches = (t) => filter === "all" || (filter === "to review" ? !isReviewed(t) : filter === "edited" ? t.id in edits : filter === "unsure" ? t.reason === "unsure" : labelOf(t) === filter);
+const approve = (tiles, on) => { for (const t of tiles) { if (on) approved.add(t.id); else approved.delete(t.id); } saveApproved(); render(); };
 
 document.getElementById("name").textContent = NAME;
 
 function renderFilters() {
   const bar = document.getElementById("filters");
   bar.replaceChildren();
-  for (const f of ["all", ...ORDER, "unsure", "edited"]) {
+  for (const f of ["to review", "all", ...ORDER, "unsure", "edited"]) {
     const n = f === "all" ? TILES.length : TILES.filter((t) => { const keep = filter; filter = f; const m = matches(t); filter = keep; return m; }).length;
     const b = document.createElement("button");
     b.textContent = f + " " + n;
@@ -86,11 +95,18 @@ function renderFilters() {
     b.onclick = () => { filter = f; render(); };
     bar.append(b);
   }
+  const shown = TILES.filter(matches).filter((t) => !isReviewed(t));
+  if (shown.length) {
+    const all = document.createElement("button");
+    all.textContent = "Approve " + shown.length + " shown";
+    all.onclick = () => approve(shown, true);
+    bar.append(all);
+  }
   const ex = document.createElement("button");
   ex.id = "export";
-  ex.textContent = "Export " + Object.keys(edits).length + " edits";
+  ex.textContent = "Export " + Object.keys(edits).length + " edits, " + approved.size + " approvals";
   ex.onclick = () => {
-    const blob = new Blob([JSON.stringify({ dataset: NAME, labels: edits }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ dataset: NAME, labels: edits, approved: [...approved] }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "corrections.json";
@@ -103,6 +119,7 @@ function paintTile(el, t) {
   const label = labelOf(t);
   el.dataset.label = label;
   el.classList.toggle("changed", t.id in edits);
+  el.classList.toggle("approved", !(t.id in edits) && (t.reviewed || approved.has(t.id)));
   el.querySelector(".label").textContent = label;
   el.setAttribute("aria-label", t.video + " at " + timeText(t.timeMs) + ": " + label + ". Tap to change.");
 }
@@ -114,8 +131,20 @@ function render() {
   const byVideo = new Map();
   for (const t of TILES.filter(matches)) byVideo.set(t.video, [...(byVideo.get(t.video) || []), t]);
   for (const [video, tiles] of byVideo) {
+    const head = document.createElement("div");
+    head.className = "video";
     const h = document.createElement("h2");
     h.textContent = video;
+    const ok = document.createElement("button");
+    // tiles stay on screen while being edited; only the counts change until the next full render
+    const paintHead = () => {
+      const open = tiles.filter((t) => !isReviewed(t));
+      ok.textContent = open.length ? "Approve " + open.length : "Approved ✓";
+      ok.setAttribute("aria-pressed", String(!open.length));
+      ok.onclick = () => (open.length ? approve(open, true) : approve(tiles.filter((t) => approved.has(t.id)), false));
+    };
+    paintHead();
+    head.append(h, ok);
     const grid = document.createElement("div");
     grid.className = "grid";
     for (const t of tiles) {
@@ -133,12 +162,13 @@ function render() {
         if (next === t.label) delete edits[t.id]; else edits[t.id] = next;
         localStorage.setItem(KEY, JSON.stringify(edits));
         paintTile(el, t);
+        paintHead();
         renderFilters();
       };
       paintTile(el, t);
       grid.append(el);
     }
-    main.append(h, grid);
+    main.append(head, grid);
   }
 }
 render();
@@ -151,7 +181,7 @@ render();
 const LABELS: readonly FrameLabel[] = ["clean", "noise", "blank", "breakup"];
 
 /**
- * The labels in a corrections file exported from a review page. Sample ids can repeat across
+ * The labels and approvals in a corrections file exported from a review page. Sample ids can repeat across
  * datasets built from the same archive, so corrections from another dataset are refused unless
  * `allowOtherDataset` says they were meant for this one.
  */
@@ -159,8 +189,12 @@ export function parseCorrections(
   text: string,
   datasetName: string,
   options: { allowOtherDataset?: boolean } = {},
-): Record<string, FrameLabel> {
-  const { dataset, labels } = JSON.parse(text) as { dataset?: unknown; labels?: Record<string, unknown> };
+): { labels: Record<string, FrameLabel>; approved: string[] } {
+  const { dataset, labels, approved } = JSON.parse(text) as {
+    dataset?: unknown;
+    labels?: Record<string, unknown>;
+    approved?: unknown[];
+  };
   if (dataset !== datasetName && !options.allowOtherDataset) {
     throw new Error(
       `these corrections were exported from "${String(dataset)}", not "${datasetName}"; ` +
@@ -172,5 +206,5 @@ export function parseCorrections(
     if (!LABELS.includes(label as FrameLabel)) throw new Error(`${id}: unknown label "${String(label)}"`);
     result[id] = label as FrameLabel;
   }
-  return result;
+  return { labels: result, approved: (approved ?? []).map(String) };
 }

@@ -233,6 +233,7 @@ async function writeOutputs(out: string, samples: readonly SampleRecord[]): Prom
     pNoise: s.pNoise,
     thumb: s.thumb,
     frame: s.frames[0],
+    reviewed: s.reviewed,
   }));
   await writeFile(path.join(out, "review.html"), reviewPage(datasetName(out), tiles));
 
@@ -295,21 +296,28 @@ async function applyReview(args: string[]): Promise<void> {
   if (!values.out || !values.corrections) {
     throw new Error("usage: apply-review --out <dir> --corrections <corrections.json> [--allow-other-dataset]");
   }
-  const labels = parseCorrections(await readFile(values.corrections, "utf8"), datasetName(values.out), {
+  const { labels, approved } = parseCorrections(await readFile(values.corrections, "utf8"), datasetName(values.out), {
     allowOtherDataset: values["allow-other-dataset"],
   });
   const dir = path.join(values.out, "samples");
+  const approvedIds = new Set(approved);
   let applied = 0;
+  let approvedCount = 0;
   for (const file of (await readdir(dir)).filter((f) => f.endsWith(".jsonl"))) {
     const rows = await readJsonl<SampleRecord>(path.join(dir, file));
     let changed = false;
     for (const row of rows) {
       const label = labels[row.id];
-      if (label === undefined) continue;
-      row.label = label;
+      if (label !== undefined) {
+        row.label = label;
+        applied += 1;
+      } else if (approvedIds.has(row.id)) {
+        approvedCount += 1;
+      } else {
+        continue;
+      }
       row.reviewed = true;
       changed = true;
-      applied += 1;
     }
     if (changed) {
       const target = path.join(dir, file);
@@ -317,7 +325,7 @@ async function applyReview(args: string[]): Promise<void> {
       await rename(`${target}.tmp`, target);
     }
   }
-  log(`applied ${applied} of ${Object.keys(labels).length} corrections`);
+  log(`applied ${applied} of ${Object.keys(labels).length} corrections and ${approvedCount} of ${approvedIds.size} approvals`);
   await writeOutputs(values.out, await collectSamples(values.out));
 }
 
