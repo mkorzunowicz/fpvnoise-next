@@ -13,6 +13,8 @@ coverage/
 fixtures/video/
 datasets/
 *.onnx
+# a 304-byte test model for the runners (fpvtrain golden-runner)
+!packages/onnx-node/fixtures/runner-golden.onnx
 
 # als: session recordings and reports are local
 .agent/

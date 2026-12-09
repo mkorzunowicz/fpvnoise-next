@@ -11,8 +11,8 @@
     "tools/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/core packages/ffmpeg tools/dataset",
-    "typecheck": "tsc -b packages/core packages/ffmpeg tools/dataset && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json && tsc -p tools/dataset/tsconfig.test.json",
+    "build": "tsc -b packages/core packages/ffmpeg packages/onnx-node tools/dataset",
+    "typecheck": "tsc -b packages/core packages/ffmpeg packages/onnx-node tools/dataset && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json && tsc -p packages/onnx-node/tsconfig.test.json && tsc -p tools/dataset/tsconfig.test.json",
     "test": "vitest run",
     "dataset": "npm run build && node tools/dataset/dist/main.js"
   },

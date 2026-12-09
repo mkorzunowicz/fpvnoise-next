@@ -67,3 +67,40 @@ def crops_fixture():
 
 def write_crops(out):
     Path(out).write_text(json.dumps(crops_fixture(), indent=2) + "\n")
+
+
+def runner_fixture(out_dir):
+    """A tiny model with stage 2's input and output (crops in, softmax over 4 classes out), and the
+    probabilities Python's onnxruntime gives for the CROP_FRAME crops. Each CnnRunner must match them."""
+    import onnx
+    import onnxruntime as ort
+    from onnx import TensorProto, helper
+
+    rng = np.random.default_rng(0)
+    weights = rng.normal(0, 1, (3, 4)).astype(np.float32)
+    bias = np.array([0.1, -0.2, 0.3, 0.0], dtype=np.float32)
+    graph = helper.make_graph(
+        [
+            helper.make_node("GlobalAveragePool", ["crops"], ["pooled"]),
+            helper.make_node("Flatten", ["pooled"], ["flat"]),
+            helper.make_node("Gemm", ["flat", "w", "b"], ["logits"]),
+            helper.make_node("Softmax", ["logits"], ["probs"], axis=1),
+        ],
+        "runner-golden",
+        [helper.make_tensor_value_info("crops", TensorProto.FLOAT, ["n", 3, crops.SIZE, crops.SIZE])],
+        [helper.make_tensor_value_info("probs", TensorProto.FLOAT, ["n", 4])],
+        [helper.make_tensor("w", TensorProto.FLOAT, [3, 4], weights.flatten()), helper.make_tensor("b", TensorProto.FLOAT, [4], bias)],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)], ir_version=8)
+    onnx.checker.check_model(model)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "runner-golden.onnx").write_bytes(model.SerializeToString())
+    probs = ort.InferenceSession(str(out_dir / "runner-golden.onnx")).run(None, {"crops": crops.tensor(_crop_frame())})[0]
+    fixture = {
+        "note": "Written by `python -m fpvtrain golden-runner` (tools/training): runner-golden.onnx and what "
+                "Python's onnxruntime returns for the crops of the crops-golden frame (CLS-12).",
+        "frame": CROP_FRAME,
+        "probs": [[round(float(v), 7) for v in row] for row in probs],
+    }
+    (out_dir / "runner-golden.json").write_text(json.dumps(fixture, indent=2) + "\n")

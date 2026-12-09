@@ -2,6 +2,7 @@
    python -m fpvtrain stage2 --dataset <dir> --stage1 <stage1.json> --out <dir> --version <v>
    python -m fpvtrain golden-stage1 --bundle <stage1.json> --out <fixture.json>
    python -m fpvtrain golden-crops --out <fixture.json>
+   python -m fpvtrain golden-runner --out <dir>
 """
 
 import argparse
@@ -61,9 +62,12 @@ def main(argv=None):
     g.add_argument("--out", required=True, help="the fixture to write")
     gc = commands.add_parser("golden-crops", help="write the stage 2 crops the core must match (CLS-03, CLS-12)")
     gc.add_argument("--out", required=True, help="the fixture to write")
+    gr = commands.add_parser("golden-runner", help="write a tiny ONNX model and the output every CnnRunner must match (CLS-12)")
+    gr.add_argument("--out", required=True, help="the folder to write runner-golden.onnx and .json to")
     args = parser.parse_args(argv)
     return {"stage1": run_stage1, "stage2": run_stage2, "golden-stage1": run_golden,
-            "golden-crops": lambda a: golden.write_crops(a.out) or 0}[args.command](args)
+            "golden-crops": lambda a: golden.write_crops(a.out) or 0,
+            "golden-runner": lambda a: golden.runner_fixture(a.out) or 0}[args.command](args)
 
 
 if __name__ == "__main__":
