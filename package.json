@@ -11,10 +11,11 @@
   ],
   "scripts": {
     "build": "tsc -b packages/core",
-    "typecheck": "tsc -b packages/core",
-    "test": "vitest run --typecheck --passWithNoTests"
+    "typecheck": "tsc -b packages/core && tsc -p packages/core/tsconfig.test.json",
+    "test": "vitest run"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "als": "github:mkorzunowicz/als",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
