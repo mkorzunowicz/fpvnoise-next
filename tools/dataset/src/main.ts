@@ -18,14 +18,13 @@ import { createFrameSource, ffmpegTools, type FfmpegTools } from "@fpvnoise/ffmp
 import { densePass, widthAt, type DensePair } from "./dense.js";
 import { extractSample } from "./extract.js";
 import { assignSplits, pickSamples, rangesFromVerdicts, SOURCE_HARDWARE, sourceOf, type LabelRange, type SourceKind, type Split } from "./plan.js";
-import { reviewPage, type ReviewTile } from "./review.js";
+import { parseCorrections, reviewPage, type ReviewTile } from "./review.js";
 
 const FRAME_HEIGHT = 480;
 const THUMB_HEIGHT = 240;
 const STEP_MS = 500;
 const MIN_DURATION_MS = 20_000;
 const PICK = { cleanPerVideo: 10, maxPerRun: 3, maxRunSamplesPerVideo: 15, unsurePerVideo: 5, marginMs: 2_000 } as const;
-const LABELS: readonly FrameLabel[] = ["clean", "noise", "blank", "breakup"];
 
 interface Video {
   /** Path relative to the archive, with forward slashes. */
@@ -88,6 +87,8 @@ async function pool<T, R>(items: readonly T[], limit: number, work: (item: T, in
   return results;
 }
 
+/** The name review.html shows and exports with: the dataset folder's name. */
+const datasetName = (out: string): string => path.basename(path.resolve(out));
 const toPosix = (p: string): string => p.split(path.sep).join("/");
 const writeJson = (file: string, value: unknown): Promise<void> => writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 const writeJsonl = (file: string, rows: readonly unknown[]): Promise<void> =>
@@ -233,7 +234,7 @@ async function writeOutputs(out: string, samples: readonly SampleRecord[]): Prom
     thumb: s.thumb,
     frame: s.frames[0],
   }));
-  await writeFile(path.join(out, "review.html"), reviewPage(path.basename(path.resolve(out)), tiles));
+  await writeFile(path.join(out, "review.html"), reviewPage(datasetName(out), tiles));
 
   const count = (pick: (s: SampleRecord) => string): Record<string, number> =>
     samples.reduce<Record<string, number>>((acc, s) => ({ ...acc, [pick(s)]: (acc[pick(s)] ?? 0) + 1 }), {});
@@ -287,9 +288,16 @@ async function review(args: string[]): Promise<void> {
 }
 
 async function applyReview(args: string[]): Promise<void> {
-  const { values } = parseArgs({ args, options: { out: { type: "string" }, corrections: { type: "string" } } });
-  if (!values.out || !values.corrections) throw new Error("usage: apply-review --out <dir> --corrections <corrections.json>");
-  const { labels } = JSON.parse(await readFile(values.corrections, "utf8")) as { labels: Record<string, string> };
+  const { values } = parseArgs({
+    args,
+    options: { out: { type: "string" }, corrections: { type: "string" }, "allow-other-dataset": { type: "boolean", default: false } },
+  });
+  if (!values.out || !values.corrections) {
+    throw new Error("usage: apply-review --out <dir> --corrections <corrections.json> [--allow-other-dataset]");
+  }
+  const labels = parseCorrections(await readFile(values.corrections, "utf8"), datasetName(values.out), {
+    allowOtherDataset: values["allow-other-dataset"],
+  });
   const dir = path.join(values.out, "samples");
   let applied = 0;
   for (const file of (await readdir(dir)).filter((f) => f.endsWith(".jsonl"))) {
@@ -298,8 +306,7 @@ async function applyReview(args: string[]): Promise<void> {
     for (const row of rows) {
       const label = labels[row.id];
       if (label === undefined) continue;
-      if (!LABELS.includes(label as FrameLabel)) throw new Error(`${row.id}: unknown label "${label}"`);
-      row.label = label as FrameLabel;
+      row.label = label;
       row.reviewed = true;
       changed = true;
       applied += 1;

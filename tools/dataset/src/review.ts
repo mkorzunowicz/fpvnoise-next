@@ -147,3 +147,30 @@ render();
 </html>
 `;
 }
+
+const LABELS: readonly FrameLabel[] = ["clean", "noise", "blank", "breakup"];
+
+/**
+ * The labels in a corrections file exported from a review page. Sample ids can repeat across
+ * datasets built from the same archive, so corrections from another dataset are refused unless
+ * `allowOtherDataset` says they were meant for this one.
+ */
+export function parseCorrections(
+  text: string,
+  datasetName: string,
+  options: { allowOtherDataset?: boolean } = {},
+): Record<string, FrameLabel> {
+  const { dataset, labels } = JSON.parse(text) as { dataset?: unknown; labels?: Record<string, unknown> };
+  if (dataset !== datasetName && !options.allowOtherDataset) {
+    throw new Error(
+      `these corrections were exported from "${String(dataset)}", not "${datasetName}"; ` +
+        "pass --allow-other-dataset if they are meant for this one",
+    );
+  }
+  const result: Record<string, FrameLabel> = {};
+  for (const [id, label] of Object.entries(labels ?? {})) {
+    if (!LABELS.includes(label as FrameLabel)) throw new Error(`${id}: unknown label "${String(label)}"`);
+    result[id] = label as FrameLabel;
+  }
+  return result;
+}
