@@ -2,7 +2,7 @@
  * Scanning a video for noise: a coarse pass every `stepMs`, then bisection between any two
  * neighbouring samples that disagree, down to one frame. Spec: docs/specs/02-detection.md.
  */
-import type { FrameLabel, FrameVerdict, MediaInfo } from "../model.js";
+import type { FrameLabel, FrameVerdict, MediaInfo, ScanInfo, Timeline } from "../model.js";
 import type { CancelSignal, FrameSource, RgbFrame } from "../ports.js";
 
 /** Frames are delivered at this height for the classifier. CLS-01. */
@@ -133,4 +133,54 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
 
   verdicts.sort((a, b) => a.timeMs - b.timeMs);
   return { media, segments, verdicts };
+}
+
+/** Post-processing of raw segments into a timeline. Settings table in docs/specs/02-detection.md. */
+export interface PostProcessSettings {
+  /** Noise shorter than this between two kept segments is kept too. */
+  bridgeGapMs: number;
+  /** Kept segments shorter than this, after bridging, are dropped. */
+  minSegmentMs: number;
+  padBeforeMs: number;
+  padAfterMs: number;
+}
+
+export const DEFAULT_POST_PROCESS: PostProcessSettings = {
+  bridgeGapMs: 1_500,
+  minSegmentMs: 3_000,
+  padBeforeMs: 0,
+  padAfterMs: 0,
+};
+
+/** Joins sorted ranges whose gap is under `gapMs` (or that touch, when it is 0). */
+function joinClose(segments: readonly RawSegment[], gapMs: number): RawSegment[] {
+  const joined: RawSegment[] = [];
+  for (const s of segments) {
+    const last = joined.at(-1);
+    if (last && s.startMs - last.endMs <= gapMs) last.endMs = Math.max(last.endMs, s.endMs);
+    else joined.push({ startMs: s.startMs, endMs: s.endMs });
+  }
+  return joined;
+}
+
+/**
+ * DET-04: bridge gaps, then drop short segments, then pad. Padding is clamped to the video, and
+ * segments whose padding meets become one: two touching parts would only add a cut.
+ * Pure, so changing a setting re-runs this on the kept raw segments without a new scan.
+ */
+export function toTimeline(
+  raw: readonly RawSegment[],
+  durationMs: number,
+  settings: PostProcessSettings,
+  scan?: ScanInfo,
+): Timeline {
+  const sorted = [...raw].sort((a, b) => a.startMs - b.startMs);
+  const bridged = joinClose(sorted, Math.max(0, settings.bridgeGapMs - 1));
+  const long = bridged.filter((s) => s.endMs - s.startMs >= settings.minSegmentMs);
+  const padded = long.map((s) => ({
+    startMs: Math.max(0, s.startMs - settings.padBeforeMs),
+    endMs: Math.min(durationMs, s.endMs + settings.padAfterMs),
+  }));
+  const segments = joinClose(padded, 0).map((s) => ({ ...s, origin: "detected" as const }));
+  return { durationMs, segments, ...(scan ? { scan } : {}), edited: false };
 }

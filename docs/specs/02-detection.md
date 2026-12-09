@@ -34,7 +34,7 @@ samples:  C     C     C     N     N     C     C
 | `stepMs` | 5000 | 10 s ("prediction precision") | Coarse step. Larger is faster but can miss short segments. |
 | `minSegmentMs` | 3000 | none | Kept segments shorter than this are dropped (a few seconds of signal between noise is not a flight). |
 | `bridgeGapMs` | 1500 | none | Noise shorter than this inside a flight is kept, so a short dropout does not split the flight. |
-| `padBeforeMs` / `padAfterMs` | 0 / 0 | "added seconds", never implemented | Extend each segment, clamped to the video and to neighbouring segments. |
+| `padBeforeMs` / `padAfterMs` | 0 / 0 | "added seconds", never implemented | Extend each segment, clamped to the video. Segments whose padding meets are merged into one. |
 
 - **DET-04** `bridgeGapMs` is applied before `minSegmentMs`, then padding. All three are
   post-processing on the raw boundaries, so changing them does not require a new scan.
