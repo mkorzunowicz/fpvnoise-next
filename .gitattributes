@@ -1,0 +1,10 @@
+# LF everywhere, matching .editorconfig, whatever core.autocrlf says on the machine
+* text=auto eol=lf
+
+# Media and model files are binary
+*.mp4 binary
+*.mov binary
+*.avi binary
+*.onnx binary
+*.png binary
+*.jpg binary

@@ -16,9 +16,9 @@ reads as passing. Hand long runs to the `checks` agent so their output stays out
 
 ## Tripwires
 Each is *condition → required action*.
-- **Backlog work** (adding, refining, closing an item) → GitHub issues through `gh`, once the repo
-  is on GitHub (an open question in `docs/plan.md`). Until then, ask the user where it goes; never
-  invent a backlog file. Refinement answers go into the issue body under "Decisions".
+- **Backlog work** (adding, refining, closing an item) → GitHub issues in
+  `mkorzunowicz/fpvnoise-next` through `gh`, labelled `backlog` (plus `status:ready` once specced);
+  never a backlog file. Refinement answers go into the issue body under "Decisions".
 - **Opening a PR** → its description follows the `pr` skill. A PR for an issue names every issue it
   finishes (`Closes #N`), or the merge leaves them open.
 - **Any git write** (commit, push, tag) → plain git, only when the user asked for it. Commit

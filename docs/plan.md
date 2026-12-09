@@ -89,4 +89,5 @@ shared; only the components differ.
 2. Default `stepMs`: 5 s (proposed) or v1's 10 s? Settle with phase 2 data. (DET-05)
 3. Electron or Tauri for desktop? ([ADR 0003](adr/0003-electron-for-desktop.md))
 4. Which devices are available for the dataset, and can a few users contribute videos from others?
-5. Repo name, and whether this replaces the v1 GitHub repo (new major version) or starts a new one.
+5. ~~Repo name, and whether this replaces the v1 GitHub repo.~~ Decided: a new private repo,
+   `mkorzunowicz/fpvnoise-next`; v1 stays where it is.
