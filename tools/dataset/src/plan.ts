@@ -136,15 +136,25 @@ function hash(text: string): number {
   return h;
 }
 
-/** DS-04: whole videos go to one split. Each source gives one test and one val video; the rest train. */
-export function assignSplits(videos: readonly { readonly path: string; readonly source: string }[]): Map<string, Split> {
+/**
+ * DS-04: whole videos go to one split. Each source gives one test and one val video; the rest train.
+ * Splits in `previous` are kept (a video never changes split behind your back); new videos fill a
+ * source's missing test or val slot, then train.
+ */
+export function assignSplits(
+  videos: readonly { readonly path: string; readonly source: string }[],
+  previous: ReadonlyMap<string, Split> = new Map(),
+): Map<string, Split> {
   const bySource = new Map<string, string[]>();
   for (const v of videos) bySource.set(v.source, [...(bySource.get(v.source) ?? []), v.path]);
 
   const splits = new Map<string, Split>();
   for (const paths of bySource.values()) {
-    const ordered = [...paths].sort((a, b) => hash(a) - hash(b) || a.localeCompare(b));
-    ordered.forEach((path, i) => splits.set(path, i === 0 ? "test" : i === 1 ? "val" : "train"));
+    const kept = paths.filter((p) => previous.has(p));
+    for (const p of kept) splits.set(p, previous.get(p) as Split);
+    const missing = (["test", "val"] as const).filter((s) => !kept.some((p) => previous.get(p) === s));
+    const fresh = paths.filter((p) => !previous.has(p)).sort((a, b) => hash(a) - hash(b) || a.localeCompare(b));
+    fresh.forEach((path, i) => splits.set(path, missing[i] ?? "train"));
   }
   return splits;
 }

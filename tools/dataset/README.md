@@ -10,7 +10,15 @@ npm run dataset -- extract --archive /path/to/footage --out /path/to/datasets/v0
 # open <out>/review.html: tap frames to fix labels, "Approve" videos whose frames are right, then "Export"
 npm run dataset -- apply-review --out /path/to/datasets/v0 --corrections ~/Downloads/corrections.json
 npm run dataset -- review --out /path/to/datasets/v0   # rebuild review.html and samples.jsonl
+npm run dataset -- set-split --out /path/to/datasets/v0 --split test <videoId>...   # move whole videos between splits
 ```
+
+On Windows, npm mangles a path with spaces or brackets (`corrections (2).json`): rename the file, or
+run `node tools/dataset/dist/main.js ...` directly after `npm run build`.
+
+Splits are kept once chosen: `extract` reads them back from `videos.json`, so adding videos later
+never moves one between splits (DS-04). Move a video before any scores are reported on the test
+set, never after: a move invalidates every earlier number.
 
 ## What `extract` does
 

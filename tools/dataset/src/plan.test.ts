@@ -99,4 +99,20 @@ describe("assignSplits", () => {
     }
     expect(assignSplits(videos)).toEqual(splits);
   });
+
+  it("DS-04: keeps the splits chosen before, so adding videos never moves one between splits", () => {
+    const first = ["a", "b", "c"].map((n) => ({ path: `orqa/${n}.MP4`, source: "orqa" }));
+    const previous = new Map([
+      ["orqa/a.MP4", "train"],
+      ["orqa/b.MP4", "test"],
+      ["orqa/c.MP4", "test"],
+    ] as const);
+    const more = [...first, ...["d", "e"].map((n) => ({ path: `orqa/${n}.MP4`, source: "orqa" }))];
+
+    const splits = assignSplits(more, previous);
+
+    for (const [path, split] of previous) expect(splits.get(path)).toBe(split);
+    // the source still lacked a val video, so one new video fills it; the other trains
+    expect(["d", "e"].map((n) => splits.get(`orqa/${n}.MP4`)).sort()).toEqual(["train", "val"]);
+  });
 });
