@@ -1,4 +1,5 @@
 """python -m fpvtrain stage1 --dataset <dir> --out <dir> --version <v>
+   python -m fpvtrain stage2 --dataset <dir> --stage1 <stage1.json> --out <dir> --version <v>
    python -m fpvtrain golden-stage1 --bundle <stage1.json> --out <fixture.json>
 """
 
@@ -28,6 +29,13 @@ def run_stage1(args):
     return 0
 
 
+def run_stage2(args):
+    from . import stage2  # needs torch, which stage 1 does not
+
+    stage2.run(args.dataset, args.stage1, args.out, args.version)
+    return 0
+
+
 def run_golden(args):
     golden.write(args.bundle, args.out)
     return 0
@@ -42,11 +50,16 @@ def main(argv=None):
     s1.add_argument("--version", required=True, help="detectorVersion part for stage 1 (CLS-11)")
     s1.add_argument("--max-kept-noise", type=float, default=stage1.MAX_KEPT_NOISE,
                     help="share of cut frames stage 1 may call clean")
+    s2 = commands.add_parser("stage2", help="fine-tune the stage 2 CNN and export ONNX (DS-08)")
+    s2.add_argument("--dataset", required=True, help="a dataset folder written by tools/dataset")
+    s2.add_argument("--stage1", required=True, help="the stage1.json the detector pairs it with, for the report")
+    s2.add_argument("--out", required=True, help="the bundle folder to write")
+    s2.add_argument("--version", required=True, help="detectorVersion part for stage 2 (CLS-11)")
     g = commands.add_parser("golden-stage1", help="write the stage 1 verdicts the core must match (CLS-12)")
     g.add_argument("--bundle", required=True, help="a stage1.json")
     g.add_argument("--out", required=True, help="the fixture to write")
     args = parser.parse_args(argv)
-    return {"stage1": run_stage1, "golden-stage1": run_golden}[args.command](args)
+    return {"stage1": run_stage1, "stage2": run_stage2, "golden-stage1": run_golden}[args.command](args)
 
 
 if __name__ == "__main__":

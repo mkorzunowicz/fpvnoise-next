@@ -1,7 +1,17 @@
-# Python 3.11. numpy and scipy: BSD-3; scikit-learn: BSD-3; joblib: BSD-3; threadpoolctl: BSD-3; pytest: MIT.
+# Python 3.11. Licences: numpy, scipy, scikit-learn, joblib, threadpoolctl, torch, torchvision: BSD-3;
+# pillow: MIT-CMU; onnx, onnx-ir: Apache-2.0; onnxruntime, onnxscript, pytest: MIT.
+# torch comes from the PyTorch index (CUDA 12.6 build, about 2.5 GB); stage 1 needs none of it.
+--extra-index-url https://download.pytorch.org/whl/cu126
 numpy==2.4.6
 scikit-learn==1.9.1
 scipy==1.17.1
 joblib==1.6.0
 threadpoolctl==3.8.0
 pytest==8.4.2
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126
+pillow==13.0.0
+onnx==1.23.2
+onnx-ir==1.2.0
+onnxscript==0.7.2
+onnxruntime==1.32.0
