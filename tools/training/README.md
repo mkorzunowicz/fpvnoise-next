@@ -37,3 +37,15 @@ flight time and "kept noise" for kept noise time, until test videos have reviewe
 
 A frame the fitted model strongly disagrees with is often mislabelled: the first fit on v0 found
 two near-black frames approved as clean, which alone held `highThreshold` at 0.9998.
+
+## Golden verdicts (CLS-12)
+
+`packages/core/src/classifier/fixtures/stage1-golden.json` holds a bundle, a few feature vectors
+and the verdict fpvtrain gives each. The core's `stage1.test.ts` and `tests/test_golden.py` both
+check it, so the Python and TypeScript evaluations cannot drift apart. After changing how a
+verdict is computed on either side, regenerate it and check that both suites still pass:
+
+```sh
+.venv/Scripts/python -m fpvtrain golden-stage1 --bundle /path/to/models/stage1-0/stage1.json \
+  --out ../../packages/core/src/classifier/fixtures/stage1-golden.json
+```

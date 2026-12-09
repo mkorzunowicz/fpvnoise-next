@@ -1,11 +1,13 @@
-"""python -m fpvtrain stage1 --dataset <dir> --out <dir> --version <v>"""
+"""python -m fpvtrain stage1 --dataset <dir> --out <dir> --version <v>
+   python -m fpvtrain golden-stage1 --bundle <stage1.json> --out <fixture.json>
+"""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from . import data, report, stage1
+from . import data, golden, report, stage1
 
 
 def run_stage1(args):
@@ -26,6 +28,11 @@ def run_stage1(args):
     return 0
 
 
+def run_golden(args):
+    golden.write(args.bundle, args.out)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="fpvtrain")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -35,8 +42,11 @@ def main(argv=None):
     s1.add_argument("--version", required=True, help="detectorVersion part for stage 1 (CLS-11)")
     s1.add_argument("--max-kept-noise", type=float, default=stage1.MAX_KEPT_NOISE,
                     help="share of cut frames stage 1 may call clean")
+    g = commands.add_parser("golden-stage1", help="write the stage 1 verdicts the core must match (CLS-12)")
+    g.add_argument("--bundle", required=True, help="a stage1.json")
+    g.add_argument("--out", required=True, help="the fixture to write")
     args = parser.parse_args(argv)
-    return {"stage1": run_stage1}[args.command](args)
+    return {"stage1": run_stage1, "golden-stage1": run_golden}[args.command](args)
 
 
 if __name__ == "__main__":
