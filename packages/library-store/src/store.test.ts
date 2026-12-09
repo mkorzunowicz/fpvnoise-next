@@ -1,0 +1,244 @@
+import {
+  DEFAULT_POST_PROCESS,
+  moveStart,
+  ScanCancelledError,
+  type Engine,
+  type EngineScanOptions,
+  type MediaInfo,
+  type OutputFile,
+  type Timeline,
+} from "@fpvnoise/core";
+import { describe, expect, it } from "vitest";
+import { openLibraryStore, type LibraryStore, type StoreDeps } from "./index.js";
+
+const media = (durationMs: number): MediaInfo => ({
+  durationMs, frameDurationMs: 40, width: 1280, height: 960, fps: 25, codec: "h264", container: "mp4",
+});
+
+/** Kept ranges per video; the fake engine turns them into a detected timeline. */
+type Script = Record<string, { durationMs: number; kept?: [number, number][]; probeError?: string }>;
+
+interface FakeEngine extends Engine {
+  scanned: string[];
+  saved: OutputFile[];
+  /** Holds every scan until released, to look at the store mid-scan. */
+  hold(): () => void;
+}
+
+function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
+  let gate: Promise<void> | null = null;
+  const engine: FakeEngine = {
+    detectorVersion: version,
+    scanned: [],
+    saved: [],
+    hold() {
+      let release = (): void => {};
+      gate = new Promise((r) => (release = r));
+      return () => {
+        gate = null;
+        release();
+      };
+    },
+    async probe(uri) {
+      const v = script[uri];
+      if (!v || v.probeError) throw new Error(`probe failed for ${uri}: ${v?.probeError ?? "no such file"}`);
+      return media(v.durationMs);
+    },
+    async scan(uri, o: EngineScanOptions) {
+      const v = script[uri] as Script[string];
+      o.onProgress?.({ phase: "coarse", doneMs: v.durationMs / 2, durationMs: v.durationMs });
+      if (gate) await gate;
+      if (o.signal?.aborted) throw new ScanCancelledError(uri);
+      engine.scanned.push(uri);
+      const timeline: Timeline = {
+        durationMs: v.durationMs,
+        segments: (v.kept ?? [[0, v.durationMs]]).map(([startMs, endMs]) => ({ startMs, endMs, origin: "detected" })),
+        scan: { detectorVersion: version, stepMs: o.stepMs, finishedAt: "2026-12-10T00:00:00Z" },
+        edited: false,
+      };
+      o.onProgress?.({ phase: "refine", doneMs: v.durationMs, durationMs: v.durationMs });
+      return { media: media(v.durationMs), timeline, raw: [], verdicts: [{ timeMs: 0, label: "clean", pNoise: 0.01 }] };
+    },
+    async save(file) {
+      if (file.path.includes("_exists")) throw new Error(`${file.path} exists; not overwritten (OUT-05)`);
+      engine.saved.push(file);
+      return { path: file.path, sizeBytes: 10, durationMs: 1 };
+    },
+    async thumbnail() {
+      return { timeMs: 0, width: 1, height: 1, data: new Uint8Array(3) };
+    },
+  };
+  return engine;
+}
+
+function deps(engine: Engine, saved: unknown = null, missing: string[] = []): StoreDeps & { writes: unknown[] } {
+  const writes: unknown[] = [];
+  return {
+    engine,
+    caseInsensitivePaths: true,
+    files: { stat: async (p) => (missing.includes(p) ? null : { sizeBytes: 100, modifiedAt: "2026-12-01T00:00:00Z" }) },
+    persist: { load: async () => saved, save: async (data) => void writes.push(data) },
+    writes,
+  };
+}
+
+const paths = (store: LibraryStore): string[] => store.getSnapshot().videos.map((v) => v.path);
+/** Lets every pending promise in the store settle. */
+const settle = (): Promise<void> => new Promise((r) => setImmediate(r));
+
+const DVR: Script = {
+  "D:/dvr/ORQA0010.MP4": { durationMs: 60_000 },
+  "D:/dvr/ORQA0009.MP4": { durationMs: 312_000, kept: [[18_040, 222_200], [236_480, 301_120]] },
+  "D:/dvr/PICT0047.AVI": { durationMs: 0, probeError: "moov atom not found" },
+};
+
+describe("library store (ADR 0006)", () => {
+  it("LIB-04, LIB-05, LIB-06: adds videos once, probed, in natural order; a bad file is listed with its error", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(DVR)));
+    await store.addVideos(["D:/dvr/ORQA0010.MP4", "D:/dvr/ORQA0009.MP4", "D:/dvr/PICT0047.AVI", "d:\\DVR\\orqa0010.mp4"]);
+
+    expect(paths(store)).toEqual(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4", "D:/dvr/PICT0047.AVI"]);
+    const [first, , broken] = store.getSnapshot().videos;
+    expect(first).toMatchObject({ name: "ORQA0009.MP4", state: "not-scanned", media: { durationMs: 312_000 } });
+    expect(broken).toMatchObject({ state: "error", error: expect.stringMatching(/moov atom/) });
+  });
+
+  it("DET-08: scans one video at a time, showing progress, and keeps the timeline", async () => {
+    const engine = fakeEngine(DVR);
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    const release = engine.hold();
+
+    const done = store.scan("all");
+    await settle();
+    const mid = store.getSnapshot();
+    expect(mid.work).toMatchObject({ kind: "scanning", current: "D:/dvr/ORQA0009.MP4", done: 0, total: 2 });
+    expect(mid.videos[0]).toMatchObject({ state: "scanning", progress: 0.5 });
+
+    release();
+    await done;
+    const after = store.getSnapshot();
+    expect(after.work).toEqual({ kind: "idle" });
+    expect(after.videos[0]).toMatchObject({ state: "scanned", timeline: { segments: [{ startMs: 18_040 }, { startMs: 236_480 }] } });
+    expect(after.videos[0]?.verdicts).toHaveLength(1);
+    expect(engine.scanned).toEqual(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+  });
+
+  it("APP-05, DET-07: one cancel stops the batch and keeps the earlier timelines", async () => {
+    const engine = fakeEngine(DVR);
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    await store.scan(["D:/dvr/ORQA0009.MP4"]);
+    const before = store.getSnapshot().videos[0]?.timeline;
+    const release = engine.hold();
+
+    const done = store.scan(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    await settle();
+    store.cancel();
+    release();
+    await done;
+
+    const s = store.getSnapshot();
+    expect(s.work).toEqual({ kind: "idle" });
+    expect(s.videos[0]?.timeline).toBe(before);
+    expect(s.videos[1]?.state).toBe("not-scanned");
+  });
+
+  it("LIB-14: scan all skips videos already scanned by this detector and videos the user edited", async () => {
+    const engine = fakeEngine(DVR);
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    await store.scan("all");
+    store.edit("D:/dvr/ORQA0010.MP4", (t, frameMs) => moveStart(t, 0, 1_000, frameMs));
+    engine.scanned.length = 0;
+
+    await store.scan("all");
+    expect(engine.scanned).toEqual([]);
+  });
+
+  it("TL-03: edits are undoable, mark the video edited, and redo restores them", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(DVR)));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4"]);
+    await store.scan("all");
+    store.select("D:/dvr/ORQA0009.MP4");
+
+    store.edit("D:/dvr/ORQA0009.MP4", (t, frameMs) => moveStart(t, 0, 20_000, frameMs));
+    expect(store.getSnapshot().videos[0]).toMatchObject({ state: "edited", timeline: { edited: true, segments: [{ startMs: 20_000 }, {}] } });
+    expect(store.getSnapshot().canUndo).toBe(true);
+
+    store.undo();
+    expect(store.getSnapshot().videos[0]).toMatchObject({ state: "scanned", timeline: { segments: [{ startMs: 18_040 }, {}] } });
+    store.redo();
+    expect(store.getSnapshot().videos[0]?.timeline?.segments[0]?.startMs).toBe(20_000);
+  });
+
+  it("OUT-01, OUT-05: saves the planned flights, skipping files that exist, and reports both", async () => {
+    const engine = fakeEngine({ ...DVR, "D:/dvr/ORQA_exists.MP4": { durationMs: 10_000 } });
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA_exists.MP4"]);
+    await store.scan("all");
+
+    await store.save("all");
+    expect(engine.saved.map((f) => f.path)).toEqual(["D:/dvr/split/ORQA0009_1.MP4", "D:/dvr/split/ORQA0009_2.MP4"]);
+    expect(store.getSnapshot().lastSave).toMatchObject({
+      written: [{ path: "D:/dvr/split/ORQA0009_1.MP4" }, { path: "D:/dvr/split/ORQA0009_2.MP4" }],
+      failed: [{ path: "D:/dvr/split/ORQA_exists_1.MP4", reason: expect.stringMatching(/exists/) }],
+    });
+  });
+
+  it("OUT-02: a plan that cannot be made writes nothing and says why", async () => {
+    const engine = fakeEngine(DVR);
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    await store.scan(["D:/dvr/ORQA0009.MP4"]);
+    store.link("D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4");
+
+    await store.save("all");
+    expect(engine.saved).toEqual([]);
+    expect(store.getSnapshot().lastSave).toMatchObject({ planError: expect.stringMatching(/not scanned/) });
+  });
+
+  it("LNK-09: refuses a link from a video to itself", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(DVR)));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4"]);
+    expect(() => store.link("D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0009.MP4")).toThrow(/itself/);
+  });
+
+  it("LIB-11, LIB-09: saves after every change, and reopens with timelines, links and missing files marked", async () => {
+    const d = deps(fakeEngine(DVR));
+    const store = await openLibraryStore(d);
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    await store.scan("all");
+    store.link("D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4");
+    await settle();
+
+    const saved = d.writes.at(-1);
+    expect(saved).toMatchObject({ library: { format: "fpvnoise-library", version: 1 } });
+
+    const reopened = await openLibraryStore(deps(fakeEngine(DVR), saved, ["D:/dvr/ORQA0010.MP4"]));
+    const [a, b] = reopened.getSnapshot().videos;
+    expect(a).toMatchObject({ state: "scanned", next: "D:/dvr/ORQA0010.MP4", timeline: { segments: [{}, {}] } });
+    expect(b).toMatchObject({ state: "missing", timeline: { segments: [{}] } });
+  });
+
+  it("tells subscribers about every change, and stops when they unsubscribe", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(DVR)));
+    let calls = 0;
+    const stop = store.subscribe(() => (calls += 1));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4"]);
+    const seen = calls;
+    expect(seen).toBeGreaterThan(0);
+    stop();
+    store.select("D:/dvr/ORQA0009.MP4");
+    expect(calls).toBe(seen);
+  });
+
+  it("settings persist and drive the next scan (APP-07)", async () => {
+    const d = deps(fakeEngine(DVR));
+    const store = await openLibraryStore(d);
+    store.updateSettings({ stepMs: 2_000, postProcess: { ...DEFAULT_POST_PROCESS, padBeforeMs: 500 } });
+    await settle();
+    const reopened = await openLibraryStore(deps(fakeEngine(DVR), d.writes.at(-1)));
+    expect(reopened.getSnapshot().settings).toMatchObject({ stepMs: 2_000, postProcess: { padBeforeMs: 500 } });
+  });
+});

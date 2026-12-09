@@ -1,0 +1,472 @@
+/**
+ * The library store (ADR 0006): the library and the work on it, observed by every UI. Platform-free
+ * and React-free: a UI reads immutable snapshots (`subscribe` + `getSnapshot`, the shape
+ * `useSyncExternalStore` expects) and calls the commands. Specs: 01-library, 02-detection,
+ * 04-timeline, 05-linking, 06-output, 07-desktop-app.
+ */
+import {
+  DEFAULT_POST_PROCESS,
+  naturalCompare,
+  parseLibraryFile,
+  planOutput,
+  samePath,
+  type CancelSignal,
+  type Engine,
+  type EntryState,
+  type LibraryEntry,
+  type LibraryFile,
+  type MediaInfo,
+  type PostProcessSettings,
+  type SaveResult,
+  type ScanVerdict,
+  type Timeline,
+} from "@fpvnoise/core";
+
+export * from "./geometry.js";
+
+export interface FileStat {
+  sizeBytes: number;
+  modifiedAt: string;
+}
+
+export interface StoreDeps {
+  engine: Engine;
+  /** Where the library and settings live between runs (LIB-11, LIB-15, APP-07). */
+  persist: { load(): Promise<unknown>; save(data: unknown): Promise<void> };
+  /** Null when the file is gone (LIB-09). */
+  files: { stat(path: string): Promise<FileStat | null> };
+  /** Windows and macOS file systems ignore case in paths (LIB-04). */
+  caseInsensitivePaths: boolean;
+}
+
+export interface Settings {
+  stepMs: number;
+  postProcess: PostProcessSettings;
+  /** OUT-03: instead of `split/` next to each video. */
+  outputDir?: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = { stepMs: 5_000, postProcess: DEFAULT_POST_PROCESS };
+
+export interface VideoView {
+  path: string;
+  name: string;
+  state: EntryState;
+  media?: MediaInfo;
+  timeline?: Timeline;
+  next?: string;
+  error?: string;
+  /** 0-1 while scanning. */
+  progress?: number;
+  /** The last scan's verdicts, for the confidence strip (TL-08). Not saved. */
+  verdicts?: readonly ScanVerdict[];
+  /** A new scan is worth offering: the detector changed, or the file did (LIB-13, LIB-14). */
+  rescanOffered: boolean;
+}
+
+export type Work = { kind: "idle" } | { kind: "scanning" | "saving"; current: string | null; done: number; total: number };
+
+export interface SaveReport {
+  written: SaveResult[];
+  failed: { path: string; reason: string }[];
+  /** OUT-02: the plan could not be made, so nothing was written. */
+  planError?: string;
+}
+
+export interface LibrarySnapshot {
+  videos: readonly VideoView[];
+  selected: string | null;
+  work: Work;
+  settings: Settings;
+  detectorVersion: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  lastSave?: SaveReport;
+  /** The last failure to save the library itself. */
+  persistError?: string;
+}
+
+export type TimelineEdit = (timeline: Timeline, frameMs: number) => Timeline | null;
+
+export interface LibraryStore {
+  getSnapshot(): LibrarySnapshot;
+  subscribe(listener: () => void): () => void;
+  /** Probes and adds videos not in the library yet (LIB-04, LIB-05). Folders are expanded by the platform. */
+  addVideos(paths: readonly string[]): Promise<void>;
+  /** Never touches the files (LIB-10). */
+  remove(paths: readonly string[]): void;
+  select(path: string | null): void;
+  /** "all" skips videos scanned by this detector and videos the user edited (LIB-14). Rejects while work runs. */
+  scan(target: readonly string[] | "all"): Promise<void>;
+  /** Stops the running scan or save; finished results stay (APP-05, DET-07, OUT-12). */
+  cancel(): void;
+  /** One undoable change to a video's timeline (TL-03), with a core timeline operation. */
+  edit(path: string, change: TimelineEdit): void;
+  undo(): void;
+  redo(): void;
+  /** LNK-09: `next` null unlinks. */
+  link(path: string, next: string | null): void;
+  /** Plans and writes the flights touching `target` (OUT-01). Existing files are skipped unless `overwrite` (OUT-05). */
+  save(target: readonly string[] | "all", options?: { overwrite?: boolean }): Promise<void>;
+  updateSettings(change: Partial<Settings>): void;
+}
+
+interface Item {
+  entry: LibraryEntry;
+  missing: boolean;
+  changedOnDisk: boolean;
+  scanning: boolean;
+  progress?: number;
+  verdicts?: readonly ScanVerdict[];
+  undo: Timeline[];
+  redo: Timeline[];
+}
+
+/** A cancel signal without platform types: the core and store run on Hermes too. */
+function cancelSource(): { signal: CancelSignal; cancel(): void } {
+  const listeners = new Set<() => void>();
+  const signal = {
+    aborted: false,
+    addEventListener: (_: "abort", l: () => void) => void listeners.add(l),
+    removeEventListener: (_: "abort", l: () => void) => void listeners.delete(l),
+  };
+  return {
+    signal,
+    cancel() {
+      if (signal.aborted) return;
+      signal.aborted = true;
+      for (const l of listeners) l();
+    },
+  };
+}
+
+const nameOf = (path: string): string => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+function parseSettings(value: unknown): Settings {
+  const o = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const pp = (typeof o["postProcess"] === "object" && o["postProcess"] !== null ? o["postProcess"] : {}) as Record<string, unknown>;
+  const num = (v: unknown, fallback: number): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : fallback);
+  const d = DEFAULT_SETTINGS.postProcess;
+  return {
+    stepMs: num(o["stepMs"], DEFAULT_SETTINGS.stepMs) || DEFAULT_SETTINGS.stepMs,
+    postProcess: {
+      bridgeGapMs: num(pp["bridgeGapMs"], d.bridgeGapMs),
+      minSegmentMs: num(pp["minSegmentMs"], d.minSegmentMs),
+      padBeforeMs: num(pp["padBeforeMs"], d.padBeforeMs),
+      padAfterMs: num(pp["padAfterMs"], d.padAfterMs),
+    },
+    ...(typeof o["outputDir"] === "string" && o["outputDir"] ? { outputDir: o["outputDir"] } : {}),
+  };
+}
+
+export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
+  const { engine, persist, files } = deps;
+  const same = (a: string, b: string): boolean => samePath(a, b, { caseInsensitive: deps.caseInsensitivePaths });
+
+  let items: Item[] = [];
+  let selected: string | null = null;
+  let settings: Settings = DEFAULT_SETTINGS;
+  let work: Work = { kind: "idle" };
+  let running: { cancel(): void } | null = null;
+  let lastSave: SaveReport | undefined;
+  let persistError: string | undefined;
+  const listeners = new Set<() => void>();
+  let snapshot: LibrarySnapshot | null = null;
+
+  const find = (path: string): Item | undefined => items.find((i) => same(i.entry.path, path));
+  const sort = (): void => {
+    items = [...items].sort((a, b) => naturalCompare(nameOf(a.entry.path), nameOf(b.entry.path)) || naturalCompare(a.entry.path, b.entry.path));
+  };
+
+  const stateOf = (i: Item): EntryState => {
+    if (i.scanning) return "scanning";
+    if (i.missing) return "missing";
+    if (i.entry.error !== undefined) return "error";
+    if (i.entry.timeline) return i.entry.timeline.edited ? "edited" : "scanned";
+    return "not-scanned";
+  };
+
+  const view = (i: Item): VideoView => {
+    const e = i.entry;
+    const outdated = e.timeline?.scan !== undefined && e.timeline.scan.detectorVersion !== engine.detectorVersion;
+    return {
+      path: e.path,
+      name: nameOf(e.path),
+      state: stateOf(i),
+      ...(e.media ? { media: e.media } : {}),
+      ...(e.timeline ? { timeline: e.timeline } : {}),
+      ...(e.next !== undefined ? { next: e.next } : {}),
+      ...(e.error !== undefined ? { error: e.error } : {}),
+      ...(i.progress !== undefined ? { progress: i.progress } : {}),
+      ...(i.verdicts ? { verdicts: i.verdicts } : {}),
+      rescanOffered: Boolean(e.timeline) && (outdated || i.changedOnDisk),
+    };
+  };
+
+  const libraryFile = (): LibraryFile => ({ format: "fpvnoise-library", version: 1, entries: items.map((i) => i.entry) });
+
+  // LIB-11: save after every change; a change during a save is saved right after it, no timers
+  let saving = false;
+  let dirty = false;
+  const save = async (): Promise<void> => {
+    if (saving) {
+      dirty = true;
+      return;
+    }
+    saving = true;
+    try {
+      do {
+        dirty = false;
+        try {
+          await persist.save({ library: libraryFile(), settings });
+          persistError = undefined;
+        } catch (e) {
+          persistError = message(e);
+        }
+      } while (dirty);
+    } finally {
+      saving = false;
+    }
+  };
+
+  const changed = (options: { persist?: boolean } = {}): void => {
+    snapshot = null;
+    if (options.persist) void save();
+    for (const l of [...listeners]) l();
+  };
+
+  // load what was saved; files gone or changed since are marked, never dropped (LIB-09, LIB-13)
+  const saved = (await persist.load()) as Record<string, unknown> | null;
+  if (saved && typeof saved === "object") {
+    settings = parseSettings(saved["settings"]);
+    if (saved["library"] !== undefined) {
+      const library = parseLibraryFile(saved["library"]);
+      items = await Promise.all(
+        library.entries.map(async (entry): Promise<Item> => {
+          const stat = await files.stat(entry.path);
+          return {
+            entry,
+            missing: stat === null,
+            changedOnDisk: stat !== null && (stat.sizeBytes !== entry.sizeBytes || stat.modifiedAt !== entry.modifiedAt),
+            scanning: false,
+            undo: [],
+            redo: [],
+          };
+        }),
+      );
+      sort();
+    }
+  }
+
+  const busy = (): void => {
+    if (work.kind !== "idle") throw new Error(`already ${work.kind}; cancel it or wait`);
+  };
+
+  const selectedItem = (): Item | undefined => (selected === null ? undefined : find(selected));
+
+  return {
+    getSnapshot() {
+      if (!snapshot) {
+        const s = selectedItem();
+        snapshot = {
+          videos: items.map(view),
+          selected,
+          work,
+          settings,
+          detectorVersion: engine.detectorVersion,
+          canUndo: (s?.undo.length ?? 0) > 0,
+          canRedo: (s?.redo.length ?? 0) > 0,
+          ...(lastSave ? { lastSave } : {}),
+          ...(persistError !== undefined ? { persistError } : {}),
+        };
+      }
+      return snapshot;
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+
+    async addVideos(paths) {
+      const fresh: string[] = [];
+      for (const p of paths) if (!find(p) && !fresh.some((f) => same(f, p))) fresh.push(p);
+      const added = await Promise.all(
+        fresh.map(async (path): Promise<Item> => {
+          const stat = await files.stat(path);
+          const entry: LibraryEntry = { path, sizeBytes: stat?.sizeBytes ?? 0, modifiedAt: stat?.modifiedAt ?? "" };
+          try {
+            if (!stat) throw new Error(`${path} was not found`);
+            entry.media = await engine.probe(path);
+          } catch (e) {
+            entry.error = message(e); // LIB-05: listed with its error, the rest still added
+          }
+          return { entry, missing: false, changedOnDisk: false, scanning: false, undo: [], redo: [] };
+        }),
+      );
+      items = [...items, ...added.filter((a) => !find(a.entry.path))];
+      sort();
+      changed({ persist: true });
+    },
+
+    remove(paths) {
+      items = items.filter((i) => !paths.some((p) => same(p, i.entry.path)));
+      for (const i of items) if (i.entry.next !== undefined && !find(i.entry.next)) delete i.entry.next;
+      if (selected !== null && !find(selected)) selected = null;
+      changed({ persist: true });
+    },
+
+    select(path) {
+      selected = path === null ? null : (find(path)?.entry.path ?? null);
+      changed();
+    },
+
+    async scan(target) {
+      busy();
+      const queue = (target === "all"
+        ? items.filter((i) => {
+            const t = i.entry.timeline;
+            return !i.missing && i.entry.media && (!t || (!t.edited && t.scan?.detectorVersion !== engine.detectorVersion));
+          })
+        : target.map(find).filter((i): i is Item => i !== undefined && !i.missing)
+      ).map((i) => i.entry.path);
+      if (queue.length === 0) return;
+
+      const source = cancelSource();
+      running = source;
+      try {
+        for (const [done, path] of queue.entries()) {
+          if (source.signal.aborted) break;
+          const item = find(path);
+          if (!item) continue; // removed meanwhile
+          work = { kind: "scanning", current: path, done, total: queue.length };
+          item.scanning = true;
+          item.progress = 0;
+          changed();
+          try {
+            const result = await engine.scan(path, {
+              stepMs: settings.stepMs,
+              postProcess: settings.postProcess,
+              signal: source.signal,
+              onProgress: (p) => {
+                item.progress = p.durationMs > 0 ? p.doneMs / p.durationMs : 0;
+                changed();
+              },
+            });
+            item.entry.media = result.media;
+            item.entry.timeline = result.timeline;
+            delete item.entry.error;
+            item.verdicts = result.verdicts;
+            item.changedOnDisk = false;
+            item.undo = [];
+            item.redo = [];
+          } catch (e) {
+            // DET-07: a cancelled scan keeps the previous timeline; other failures stay on the video (DET-10)
+            if (!source.signal.aborted) item.entry.error = message(e);
+          } finally {
+            item.scanning = false;
+            delete item.progress;
+          }
+          changed({ persist: true });
+        }
+      } finally {
+        running = null;
+        work = { kind: "idle" };
+        changed();
+      }
+    },
+
+    cancel() {
+      running?.cancel();
+    },
+
+    edit(path, change) {
+      const item = find(path);
+      const before = item?.entry.timeline;
+      if (!item || !before) throw new Error(`${path} has no timeline to edit; scan it first`);
+      const after = change(before, item.entry.media?.frameDurationMs ?? 40);
+      if (!after) return;
+      item.undo.push(before);
+      item.redo = [];
+      item.entry.timeline = { ...after, edited: true };
+      changed({ persist: true });
+    },
+
+    undo() {
+      const item = selectedItem();
+      const previous = item?.undo.pop();
+      if (!item || !previous || !item.entry.timeline) return;
+      item.redo.push(item.entry.timeline);
+      item.entry.timeline = previous;
+      changed({ persist: true });
+    },
+
+    redo() {
+      const item = selectedItem();
+      const next = item?.redo.pop();
+      if (!item || !next || !item.entry.timeline) return;
+      item.undo.push(item.entry.timeline);
+      item.entry.timeline = next;
+      changed({ persist: true });
+    },
+
+    link(path, next) {
+      const item = find(path);
+      if (!item) throw new Error(`${path} is not in the library`);
+      if (next === null) {
+        delete item.entry.next;
+      } else {
+        const target = find(next);
+        if (!target) throw new Error(`${next} is not in the library`);
+        if (target === item) throw new Error(`${path} cannot link to itself (LNK-09)`);
+        // LNK-07: a video continues from at most one other
+        for (const other of items) if (other !== item && other.entry.next !== undefined && same(other.entry.next, next)) delete other.entry.next;
+        item.entry.next = target.entry.path;
+      }
+      changed({ persist: true });
+    },
+
+    async save(target, options = {}) {
+      busy();
+      const plan = planOutput(
+        items.map((i) => i.entry),
+        {
+          ...(settings.outputDir ? { outputDir: settings.outputDir } : {}),
+          ...(target === "all" ? {} : { only: target.map((p) => find(p)?.entry.path ?? p) }),
+        },
+      );
+      if (!plan.ok) {
+        lastSave = { written: [], failed: [], planError: plan.reason };
+        changed();
+        return;
+      }
+      const report: SaveReport = { written: [], failed: [] };
+      const source = cancelSource();
+      running = source;
+      try {
+        for (const [done, file] of plan.files.entries()) {
+          if (source.signal.aborted) break;
+          work = { kind: "saving", current: file.path, done, total: plan.files.length };
+          changed();
+          try {
+            report.written.push(await engine.save(file, { overwrite: options.overwrite ?? false }, source.signal));
+          } catch (e) {
+            if (source.signal.aborted) break;
+            report.failed.push({ path: file.path, reason: message(e) });
+          }
+        }
+      } finally {
+        running = null;
+        work = { kind: "idle" };
+        lastSave = report;
+        changed();
+      }
+    },
+
+    updateSettings(change) {
+      settings = { ...settings, ...change };
+      changed({ persist: true });
+    },
+  };
+}
