@@ -103,7 +103,8 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
   };
 
   // Coarse pass, always ending on the last frame; each change of state is refined on the spot.
-  const lastFrameMs = Math.max(0, durationMs - media.frameDurationMs);
+  // floor, not round: DET-02 wants integer ms, and a seek just past the last frame finds nothing
+  const lastFrameMs = Math.max(0, Math.floor(durationMs - media.frameDurationMs));
   const times: number[] = [];
   for (let t = 0; t < lastFrameMs; t += stepMs) times.push(t);
   times.push(lastFrameMs);

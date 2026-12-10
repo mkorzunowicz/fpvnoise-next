@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeVideo } from "../testing/fakeVideo.js";
 import { ScanCancelledError, scanVideo, type ScanProgress, type RawSegment } from "./index.js";
+import type { FrameRequest } from "../ports.js";
 
 const FIVE_MINUTES = 300_000;
 
@@ -71,6 +72,24 @@ describe("scanVideo", () => {
       { startMs: 0, endMs: 20_020 },
       { startMs: 40_007, endMs: 60_000 },
     ]);
+  });
+
+  it("DET-02: asks for frames only at integer milliseconds, the last one included (30 fps)", async () => {
+    const video = fakeVideo({ durationMs: 20_000, frameMs: 1000 / 30 });
+    const requested: number[] = [];
+    const source = {
+      ...video.source,
+      frames: async (uri: string, request: FrameRequest) => {
+        requested.push(request.timeMs);
+        return video.source.frames(uri, request);
+      },
+    };
+
+    await scanVideo("v.mp4", { source, classify: video.classify }, { stepMs: 5_000 });
+
+    expect(requested.filter((t) => !Number.isInteger(t))).toEqual([]);
+    // the last frame starts at 19_966.67 ms; a seek to 19_967 would land after it
+    expect(requested.at(-1)).toBe(19_966);
   });
 
   it("returns every classified frame in time order, for the confidence strip", async () => {
