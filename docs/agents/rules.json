@@ -141,6 +141,11 @@
       "id": "export-model",
       "label": "Export a model to ONNX",
       "when": null
+    },
+    {
+      "id": "write-fake",
+      "label": "Write or change a fake port for tests",
+      "when": null
     }
   ],
   "rules": [
@@ -415,6 +420,24 @@
         {
           "ts": 1796857827647,
           "note": "Exporting stage 2 with torch 2.14's legacy exporter (dynamo=False) wrote a valid-looking graph whose output ignored its input; only the onnxruntime-vs-PyTorch test caught it. Fixed by the torch.export exporter (dynamo=True, onnxscript) and a parity check in fpvtrain stage2."
+        }
+      ]
+    },
+    {
+      "id": "fakes-as-strict",
+      "kind": "guide",
+      "level": "prose",
+      "status": "proposed",
+      "title": "Make a fake port reject what its real adapter rejects",
+      "situation": "write-fake",
+      "target": "docs/agents/typescript.md",
+      "source": "Proposed by an agent",
+      "evidence": "fakeVideo rounded fractional frame requests, so scanVideo asked for 19966.67 ms (breaking DET-02) with all tests green; the FFmpeg source seeked past the last frame and every 30/60 fps video failed on the first real run in the desktop app",
+      "check": null,
+      "votes": [
+        {
+          "ts": 1796861139330,
+          "note": "fakeVideo rounded fractional frame requests, so scanVideo asked for 19966.67 ms (breaking DET-02) with all tests green; the FFmpeg source seeked past the last frame and every 30/60 fps video failed on the first real run in the desktop app"
         }
       ]
     }
