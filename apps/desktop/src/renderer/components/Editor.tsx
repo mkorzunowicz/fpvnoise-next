@@ -1,0 +1,146 @@
+import { addSegment, deleteSegment, moveEnd, moveStart, splitSegment, type Timeline } from "@fpvnoise/core";
+import type { VideoView } from "@fpvnoise/library-store";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { clock } from "../format.js";
+import { useLibrary, useStore } from "../useLibrary.js";
+import { FlightsPanel } from "./FlightsPanel.js";
+import { TimelineView } from "./TimelineView.js";
+
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4];
+
+/** The segment the playhead is in, or -1. */
+const segmentAt = (t: Timeline, ms: number): number => t.segments.findIndex((s) => s.startMs <= ms && ms < s.endMs);
+
+export function Editor() {
+  const library = useLibrary();
+  const video = library.videos.find((v) => v.path === library.selected) ?? null;
+  return (
+    <div className="editor">
+      <main className="stage">{video ? <Player key={video.path} video={video} /> : <div className="empty small">Choose a video above.</div>}</main>
+      <FlightsPanel video={video} />
+    </div>
+  );
+}
+
+function Player({ video }: { video: VideoView }) {
+  const store = useStore();
+  const { canUndo } = useLibrary();
+  const ref = useRef<HTMLVideoElement>(null);
+  const [nowMs, setNowMs] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [unplayable, setUnplayable] = useState(false);
+  const frameMs = video.media?.frameDurationMs ?? 40;
+  const durationMs = video.media?.durationMs ?? video.timeline?.durationMs ?? 0;
+
+  // follow the video smoothly while it plays
+  useEffect(() => {
+    let frame = 0;
+    const tick = (): void => {
+      const el = ref.current;
+      if (el) setNowMs(Math.round(el.currentTime * 1000));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const seek = useCallback((ms: number) => {
+    const el = ref.current;
+    if (el) el.currentTime = Math.min(durationMs, Math.max(0, ms)) / 1000;
+  }, [durationMs]);
+
+  const toggle = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.paused) void el.play();
+    else el.pause();
+  }, []);
+
+  const edit = useCallback(
+    (change: (t: Timeline, frameMs: number) => Timeline | null) => {
+      if (video.timeline) store.edit(video.path, change);
+    },
+    [store, video.path, video.timeline],
+  );
+
+  // shortcuts from 07-desktop-app; never while typing (APP-04)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))) return;
+      const el = ref.current;
+      if (!el) return;
+      const t = video.timeline;
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.key === " ") toggle();
+      else if (e.key === "ArrowLeft") seek(nowMs - (e.shiftKey ? 5_000 : frameMs)); // APP-03
+      else if (e.key === "ArrowRight") seek(nowMs + (e.shiftKey ? 5_000 : frameMs));
+      else if (e.key === "ArrowUp") setSpeed((s) => SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(s) + 1)] ?? s);
+      else if (e.key === "ArrowDown") setSpeed((s) => SPEEDS[Math.max(0, SPEEDS.indexOf(s) - 1)] ?? s);
+      else if (e.key.toLowerCase() === "m") el.muted = !el.muted;
+      else if (e.key.toLowerCase() === "f") void (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen());
+      else if (mod && e.key.toLowerCase() === "z") (e.shiftKey ? store.redo() : store.undo());
+      else if (e.key === "[" && t) {
+        // start of the segment under the playhead, or of the next one
+        const i = segmentAt(t, nowMs) >= 0 ? segmentAt(t, nowMs) : t.segments.findIndex((s) => s.startMs > nowMs);
+        if (i >= 0) edit((tl, f) => moveStart(tl, i, nowMs, f));
+      } else if (e.key === "]" && t) {
+        const inside = segmentAt(t, nowMs);
+        let i = inside;
+        if (i < 0) for (const [k, s] of t.segments.entries()) if (s.endMs <= nowMs) i = k;
+        if (i >= 0) edit((tl, f) => moveEnd(tl, i, nowMs, f));
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [edit, frameMs, nowMs, seek, store, toggle, video.timeline]);
+
+  useEffect(() => {
+    if (ref.current) ref.current.playbackRate = speed;
+  }, [speed]);
+
+  const t = video.timeline;
+  const under = t ? segmentAt(t, nowMs) : -1;
+  return (
+    <>
+      <div className="video" onDoubleClick={() => void ref.current?.requestFullscreen()}>
+        {unplayable ? (
+          <div className="unplayable">
+            This format cannot play here ({video.name}). Scanning and saving still work; a preview copy for playback is planned (APP-02).
+          </div>
+        ) : (
+          <video
+            ref={ref}
+            src={window.fpvnoise.videoUrl(video.path)}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onError={() => setUnplayable(true)}
+            onClick={toggle}
+          />
+        )}
+      </div>
+      <div className="transport">
+        <button type="button" onClick={() => seek(nowMs - frameMs)} aria-label="One frame back">⏮</button>
+        <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>{playing ? "⏸" : "▶"}</button>
+        <button type="button" onClick={() => seek(nowMs + frameMs)} aria-label="One frame forward">⏭</button>
+        <span className="mono">{clock(nowMs)} / {clock(durationMs)}</span>
+        <span className="muted">{speed}×</span>
+        <span className="spacer" />
+        {t ? (
+          under >= 0 ? (
+            <>
+              <button type="button" onClick={() => edit((tl, f) => splitSegment(tl, under, nowMs, f))}>Split at playhead</button>
+              <button type="button" onClick={() => edit((tl) => deleteSegment(tl, under))}>Remove this segment</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => edit((tl, f) => addSegment(tl, nowMs, f))}>Keep from here</button>
+          )
+        ) : null}
+        <button type="button" onClick={() => store.undo()} disabled={!canUndo}>Undo</button>
+      </div>
+      <TimelineView video={video} nowMs={nowMs} onSeek={seek} />
+    </>
+  );
+}

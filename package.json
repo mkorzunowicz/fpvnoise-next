@@ -8,11 +8,12 @@
   },
   "workspaces": [
     "packages/*",
-    "tools/*"
+    "tools/*",
+    "apps/*"
   ],
   "scripts": {
     "build": "tsc -b packages/core packages/ffmpeg packages/onnx-node packages/library-store tools/dataset",
-    "typecheck": "tsc -b packages/core packages/ffmpeg packages/onnx-node packages/library-store tools/dataset && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json && tsc -p packages/onnx-node/tsconfig.test.json && tsc -p packages/library-store/tsconfig.test.json && tsc -p tools/dataset/tsconfig.test.json",
+    "typecheck": "tsc -b packages/core packages/ffmpeg packages/onnx-node packages/library-store tools/dataset && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json && tsc -p packages/onnx-node/tsconfig.test.json && tsc -p packages/library-store/tsconfig.test.json && tsc -p tools/dataset/tsconfig.test.json && tsc -p apps/desktop/tsconfig.node.json && tsc -p apps/desktop/tsconfig.web.json",
     "test": "vitest run",
     "dataset": "npm run build && node tools/dataset/dist/main.js"
   },

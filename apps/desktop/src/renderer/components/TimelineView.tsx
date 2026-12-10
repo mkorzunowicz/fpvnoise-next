@@ -1,0 +1,126 @@
+import { moveEnd, moveStart, type Timeline } from "@fpvnoise/core";
+import { hitTest, msToPx, pxToMs, type VideoView } from "@fpvnoise/library-store";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { clock } from "../format.js";
+import { useStore } from "../useLibrary.js";
+
+type Drag = { kind: "start" | "end"; index: number; ms: number };
+
+/** Kept segments over the cut track, the detector's confidence above, and the playhead (04-timeline). */
+export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs: number; onSeek: (ms: number) => void }) {
+  const store = useStore();
+  const track = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLCanvasElement>(null);
+  const [widthPx, setWidthPx] = useState(0);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const durationMs = video.timeline?.durationMs ?? video.media?.durationMs ?? 0;
+  const frameMs = video.media?.frameDurationMs ?? 40;
+  const scale = { durationMs, widthPx };
+
+  // the track element changes when a scan finishes, so measure whichever one is mounted
+  const [trackEl, setTrackEl] = useState<HTMLDivElement | null>(null);
+  const trackRef = (el: HTMLDivElement | null): void => {
+    track.current = el;
+    setTrackEl(el);
+  };
+  useEffect(() => {
+    if (!trackEl) return;
+    const observer = new ResizeObserver(() => setWidthPx(trackEl.clientWidth));
+    observer.observe(trackEl);
+    setWidthPx(trackEl.clientWidth);
+    return () => observer.disconnect();
+  }, [trackEl]);
+
+  // TL-08: one tick per classified frame, coloured by label
+  useEffect(() => {
+    const canvas = strip.current;
+    if (!canvas || widthPx === 0) return;
+    canvas.width = widthPx * devicePixelRatio;
+    canvas.height = 10 * devicePixelRatio;
+    const g = canvas.getContext("2d");
+    if (!g) return;
+    g.scale(devicePixelRatio, devicePixelRatio);
+    const css = getComputedStyle(canvas);
+    const colour = { clean: css.getPropertyValue("--kept"), breakup: css.getPropertyValue("--warn"), noise: css.getPropertyValue("--cut"), blank: css.getPropertyValue("--cut") };
+    const verdicts = video.verdicts ?? [];
+    verdicts.forEach((v, i) => {
+      const x = msToPx(v.timeMs, scale);
+      const next = verdicts[i + 1];
+      const w = Math.max(1, next ? msToPx(next.timeMs, scale) - x : 1);
+      g.fillStyle = colour[v.label];
+      g.globalAlpha = v.label === "clean" ? 0.35 : 0.9;
+      g.fillRect(x, 0, w, 10);
+    });
+  }, [video.verdicts, widthPx, durationMs]);
+
+  if (!video.timeline) {
+    return (
+      <div className="tl">
+        <div className="tlhead">
+          <span>{video.state === "scanning" ? `Scanning… ${Math.round((video.progress ?? 0) * 100)}%` : "Not scanned yet"}</span>
+          {video.state !== "scanning" ? <button type="button" onClick={() => void store.scan([video.path])}>Scan this video</button> : null}
+        </div>
+        <div className="track empty-track" ref={trackRef} onPointerDown={(e) => onSeek(pxToMs(e.nativeEvent.offsetX, scale, frameMs))}>
+          <div className="ph" style={{ left: msToPx(nowMs, scale) }} />
+        </div>
+      </div>
+    );
+  }
+
+  // while dragging, show the edge where the pointer is; the store gets one edit on release
+  const shown: Timeline = drag
+    ? (drag.kind === "start" ? moveStart : moveEnd)(video.timeline, drag.index, drag.ms, frameMs)
+    : video.timeline;
+  const kept = shown.segments.reduce((sum, s) => sum + s.endMs - s.startMs, 0);
+  const x = (e: PointerEvent<HTMLDivElement>): number => e.clientX - (track.current?.getBoundingClientRect().left ?? 0);
+
+  const down = (e: PointerEvent<HTMLDivElement>): void => {
+    const hit = hitTest(shown, x(e), scale);
+    if (hit.kind === "start" || hit.kind === "end") {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag({ kind: hit.kind, index: hit.index, ms: pxToMs(x(e), scale, frameMs) });
+    } else {
+      onSeek(pxToMs(x(e), scale, frameMs));
+    }
+  };
+  const move = (e: PointerEvent<HTMLDivElement>): void => {
+    if (drag) setDrag({ ...drag, ms: pxToMs(x(e), scale, frameMs) });
+    else if (track.current) {
+      const hit = hitTest(shown, x(e), scale);
+      track.current.style.cursor = hit.kind === "start" || hit.kind === "end" ? "ew-resize" : "pointer";
+    }
+  };
+  const up = (): void => {
+    if (!drag) return;
+    const { kind, index, ms } = drag;
+    setDrag(null);
+    store.edit(video.path, (t, f) => (kind === "start" ? moveStart : moveEnd)(t, index, ms, f));
+  };
+
+  return (
+    <div className="tl">
+      <div className="tlhead">
+        <span>
+          Kept {clock(kept, false)} of {clock(durationMs, false)} · {shown.segments.length} segment{shown.segments.length === 1 ? "" : "s"}
+          {shown.edited ? " · edited" : ""}
+        </span>
+        <span className="muted">drag edges · [ ] set start / end · Ctrl+Z undo</span>
+      </div>
+      <canvas className="conf" ref={strip} style={{ width: "100%", height: 10 }} />
+      <div className="track" ref={trackRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
+        {shown.segments.map((s, i) => (
+          <div key={i} className="seg" style={{ left: msToPx(s.startMs, scale), width: Math.max(2, msToPx(s.endMs - s.startMs, scale)) }}>
+            {msToPx(s.endMs - s.startMs, scale) > 90 ? clock(s.endMs - s.startMs, false) : ""}
+          </div>
+        ))}
+        <div className="ph" style={{ left: msToPx(nowMs, scale) }} />
+        {drag ? <div className="dragtip mono" style={{ left: msToPx(drag.ms, scale) }}>{clock(drag.ms)}</div> : null}
+      </div>
+      <div className="ticks">
+        {[0, 0.2, 0.4, 0.6, 0.8, 1].map((f) => (
+          <span key={f}>{clock(durationMs * f, false)}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
