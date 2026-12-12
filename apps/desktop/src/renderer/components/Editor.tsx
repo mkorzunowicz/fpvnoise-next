@@ -79,22 +79,52 @@ function Player({ video }: { video: VideoView }) {
   const frameMs = video.media?.frameDurationMs ?? 40;
   const durationMs = video.media?.durationMs ?? video.timeline?.durationMs ?? 0;
 
-  // follow the video smoothly while it plays
+  // a seek waiting for the one before it to show its frame (scrubbing outruns the decoder)
+  const pendingMs = useRef<number | null>(null);
+  const resumeAfterScrub = useRef(false);
+
+  // follow the video smoothly while it plays; while scrubbing, the playhead shows where it is going
   useEffect(() => {
     let frame = 0;
     const tick = (): void => {
       const el = ref.current;
-      if (el) setNowMs(Math.round(el.currentTime * 1000));
+      if (el) setNowMs(pendingMs.current ?? Math.round(el.currentTime * 1000));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // the latest target wins: a new seek starts once the last one has shown its frame
   const seek = useCallback((ms: number) => {
     const el = ref.current;
-    if (el) el.currentTime = Math.min(durationMs, Math.max(0, ms)) / 1000;
+    if (!el) return;
+    const target = Math.min(durationMs, Math.max(0, ms));
+    if (el.seeking) {
+      pendingMs.current = target;
+      return;
+    }
+    pendingMs.current = null;
+    el.currentTime = target / 1000;
   }, [durationMs]);
+  const seeked = useCallback(() => {
+    const el = ref.current;
+    const next = pendingMs.current;
+    if (!el || next === null) return;
+    pendingMs.current = null;
+    el.currentTime = next / 1000;
+  }, []);
+  const scrub = useCallback((phase: "start" | "end") => {
+    const el = ref.current;
+    if (!el) return;
+    if (phase === "start") {
+      resumeAfterScrub.current = !el.paused;
+      el.pause();
+    } else if (resumeAfterScrub.current) {
+      resumeAfterScrub.current = false;
+      void el.play();
+    }
+  }, []);
 
   const toggle = useCallback(() => {
     const el = ref.current;
@@ -170,6 +200,7 @@ function Player({ video }: { video: VideoView }) {
             src={preview.kind === "ready" ? preview.url : window.fpvnoise.videoUrl(video.path)}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
+            onSeeked={seeked}
             onError={() => (preview.kind === "ready" ? preview.fail() : setUnplayable(true))}
             onClick={toggle}
           />
@@ -194,7 +225,7 @@ function Player({ video }: { video: VideoView }) {
         ) : null}
         <button type="button" onClick={() => store.undo()} disabled={!canUndo}>Undo</button>
       </div>
-      <TimelineView video={video} nowMs={nowMs} onSeek={seek} />
+      <TimelineView video={video} nowMs={nowMs} onSeek={seek} onScrub={scrub} />
     </>
   );
 }

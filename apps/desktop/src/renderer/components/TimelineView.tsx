@@ -7,7 +7,14 @@ import { useLibrary, useStore } from "../useLibrary.js";
 type Drag = { kind: "start" | "end"; index: number; ms: number };
 
 /** Kept segments over the cut track, the detector's confidence above, and the playhead (04-timeline). */
-export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs: number; onSeek: (ms: number) => void }) {
+export function TimelineView(props: {
+  video: VideoView;
+  nowMs: number;
+  onSeek: (ms: number) => void;
+  /** Pressing and dragging on the track scrubs: "start" on press, "end" on release. */
+  onScrub: (phase: "start" | "end") => void;
+}) {
+  const { video, nowMs, onSeek, onScrub } = props;
   const store = useStore();
   const idle = useLibrary().work.kind === "idle";
   const track = useRef<HTMLDivElement>(null);
@@ -54,6 +61,28 @@ export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs
     });
   }, [video.verdicts, widthPx, durationMs]);
 
+  // scrubbing: press anywhere but a segment edge and drag; the player seeks as the pointer moves
+  const scrubbing = useRef(false);
+  const pointerMs = (e: PointerEvent<HTMLDivElement>): number =>
+    pxToMs(e.clientX - e.currentTarget.getBoundingClientRect().left, scale, frameMs);
+  const scrubStart = (e: PointerEvent<HTMLDivElement>): void => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    scrubbing.current = true;
+    onScrub("start");
+    onSeek(pointerMs(e));
+  };
+  const scrubMove = (e: PointerEvent<HTMLDivElement>): boolean => {
+    if (!scrubbing.current) return false;
+    onSeek(pointerMs(e));
+    return true;
+  };
+  const scrubEnd = (): boolean => {
+    if (!scrubbing.current) return false;
+    scrubbing.current = false;
+    onScrub("end");
+    return true;
+  };
+
   if (!video.timeline) {
     return (
       <div className="tl">
@@ -61,7 +90,7 @@ export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs
           <span>{video.state === "scanning" ? `Scanning… ${Math.round((video.progress ?? 0) * 100)}%` : "Not scanned yet"}</span>
           {video.state !== "scanning" ? <button type="button" onClick={() => void store.scan([video.path])}>Scan this video</button> : null}
         </div>
-        <div className="track empty-track" ref={trackRef} onPointerDown={(e) => onSeek(pxToMs(e.nativeEvent.offsetX, scale, frameMs))}>
+        <div className="track empty-track" ref={trackRef} onPointerDown={scrubStart} onPointerMove={scrubMove} onPointerUp={scrubEnd} onPointerCancel={scrubEnd}>
           <div className="ph" style={{ left: msToPx(nowMs, scale) }} />
         </div>
       </div>
@@ -81,10 +110,11 @@ export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs
       e.currentTarget.setPointerCapture(e.pointerId);
       setDrag({ kind: hit.kind, index: hit.index, ms: pxToMs(x(e), scale, frameMs) });
     } else {
-      onSeek(pxToMs(x(e), scale, frameMs));
+      scrubStart(e);
     }
   };
   const move = (e: PointerEvent<HTMLDivElement>): void => {
+    if (scrubMove(e)) return;
     if (drag) setDrag({ ...drag, ms: pxToMs(x(e), scale, frameMs) });
     else if (track.current) {
       const hit = hitTest(shown, x(e), scale);
@@ -92,7 +122,7 @@ export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs
     }
   };
   const up = (): void => {
-    if (!drag) return;
+    if (scrubEnd() || !drag) return;
     const { kind, index, ms } = drag;
     setDrag(null);
     store.edit(video.path, (t, f) => (kind === "start" ? moveStart : moveEnd)(t, index, ms, f));
@@ -120,7 +150,10 @@ export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs
         </button>
       </div>
       <canvas className="conf" ref={strip} style={{ width: "100%", height: 10 }} />
-      <div className="track" ref={trackRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
+      <div className="track" ref={trackRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => {
+        scrubEnd();
+        setDrag(null);
+      }}>
         {shown.segments.map((s, i) => (
           <div key={i} className="seg" style={{ left: msToPx(s.startMs, scale), width: Math.max(2, msToPx(s.endMs - s.startMs, scale)) }}>
             {msToPx(s.endMs - s.startMs, scale) > 90 ? clock(s.endMs - s.startMs, false) : ""}
