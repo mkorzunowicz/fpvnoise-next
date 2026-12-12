@@ -15,11 +15,13 @@ let dir: string;
 /** Two sources: frame n of each has luma 20 + 2n (first) and 120 + 2n (second); a keyframe every 10 frames. */
 let first: string;
 let second: string;
+/** 30 fps, luma 20 + 2n, a keyframe every 10 frames: keyframes fall between whole milliseconds (333.33 ms). */
+let thirty: string;
 
-function make(file: string, base: number, frames: number): void {
+function make(file: string, base: number, frames: number, fps = FPS): void {
   const made = spawnSync(tools.ffmpeg, [
     "-v", "error", "-y",
-    "-f", "lavfi", "-i", `nullsrc=s=${W}x${H}:r=${FPS}:d=${frames / FPS},geq=lum='${base}+N*2':cb=128:cr=128`,
+    "-f", "lavfi", "-i", `nullsrc=s=${W}x${H}:r=${fps}:d=${frames / fps},geq=lum='${base}+N*2':cb=128:cr=128`,
     "-c:v", "mpeg4", "-q:v", "1", "-g", "10", "-sc_threshold", "1000000000",
     file,
   ]);
@@ -47,6 +49,8 @@ beforeAll(() => {
   second = path.join(dir, "it's ORQA0002.mp4");
   make(first, 20, 50);
   make(second, 120, 40);
+  thirty = path.join(dir, "PICT0320.mp4");
+  make(thirty, 20, 60, 30);
 });
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -65,6 +69,14 @@ describe("FFmpeg cutter", () => {
     expect(frames.at(-1)).toBe(29);
     expect(result).toMatchObject({ path: target, durationMs: 800 });
     expect(result.sizeBytes).toBe(statSync(target).size);
+  });
+
+  it("OUT-08: starts on the keyframe before the start when keyframes fall between milliseconds", async () => {
+    // 500 ms is frame 15; the keyframe before it is frame 10 at 333.33 ms. Seeking to 333 ms would
+    // land before it and start on frame 0 instead.
+    const target = out("thirty.mp4");
+    await createCutter(tools).write({ path: target, parts: [{ source: thirty, startMs: 500, endMs: 1_000 }] }, { overwrite: false });
+    expect(lumas(target).map((l) => frameOf(l, 20))[0]).toBe(10);
   });
 
   it("LNK-07: joins parts from two videos into one file", async () => {

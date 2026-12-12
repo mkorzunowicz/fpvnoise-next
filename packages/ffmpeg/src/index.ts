@@ -149,7 +149,9 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         .filter((line) => line.split(",")[1]?.includes("K"))
         .map((line) => Number.parseFloat(line))
         .filter((s) => Number.isFinite(s))
-        .map((s) => Math.round(s * 1000) - startMs)
+        // up, not to the nearest: a keyframe at 595.50405 s read as 595504 ms makes "-ss 595.504" seek
+        // to the keyframe before it (OUT-08); the epsilon keeps a whole millisecond where it is
+        .map((s) => Math.max(0, Math.ceil(s * 1000 - 1e-6) - startMs))
         .filter((ms) => ms >= fromMs && ms <= toMs);
     },
   };
