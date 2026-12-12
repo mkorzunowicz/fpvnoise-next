@@ -158,6 +158,16 @@ describe("library store (ADR 0006)", () => {
     expect(s.videos[1]?.state).toBe("not-scanned");
   });
 
+  it("LIB-14: tells how many videos scan all would take, so a UI never offers a scan that does nothing", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(DVR)));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4", "D:/dvr/PICT0047.AVI"]);
+    expect(store.getSnapshot().toScan).toBe(2); // the AVI could not be probed
+    await store.scan(["D:/dvr/ORQA0009.MP4"]);
+    expect(store.getSnapshot().toScan).toBe(1);
+    await store.scan("all");
+    expect(store.getSnapshot().toScan).toBe(0);
+  });
+
   it("LIB-14: scan all skips videos already scanned by this detector and videos the user edited", async () => {
     const engine = fakeEngine(DVR);
     const store = await openLibraryStore(deps(engine));

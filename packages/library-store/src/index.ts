@@ -97,6 +97,8 @@ export interface LibrarySnapshot {
   detectorVersion: string;
   canUndo: boolean;
   canRedo: boolean;
+  /** How many videos `scan("all")` would scan (LIB-14): 0 means it has nothing to do. */
+  toScan: number;
   lastSave?: SaveReport;
   /** The last failure to save the library itself. */
   persistError?: string;
@@ -284,6 +286,12 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
 
   const selectedItem = (): Item | undefined => (selected === null ? undefined : find(selected));
 
+  // LIB-14: "all" means not scanned yet, or scanned by another detector and not edited since
+  const wantsScan = (i: Item): boolean => {
+    const t = i.entry.timeline;
+    return !i.missing && i.entry.media !== undefined && (!t || (!t.edited && t.scan?.detectorVersion !== engine.detectorVersion));
+  };
+
   // LNK-10: after a scan, link the video to a scanned neighbour when the flight runs through the
   // seam (LNK-01 to LNK-03) and the frames either side of it agree (LNK-04)
   const autoLink = async (path: string, signal: CancelSignal): Promise<void> => {
@@ -321,6 +329,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
           detectorVersion: engine.detectorVersion,
           canUndo: (s?.undo.length ?? 0) > 0,
           canRedo: (s?.redo.length ?? 0) > 0,
+          toScan: items.filter(wantsScan).length,
           ...(lastSave ? { lastSave } : {}),
           ...(persistError !== undefined ? { persistError } : {}),
         };
@@ -369,10 +378,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
     async scan(target) {
       busy();
       const queue = (target === "all"
-        ? items.filter((i) => {
-            const t = i.entry.timeline;
-            return !i.missing && i.entry.media && (!t || (!t.edited && t.scan?.detectorVersion !== engine.detectorVersion));
-          })
+        ? items.filter(wantsScan)
         : target.map(find).filter((i): i is Item => i !== undefined && !i.missing)
       ).map((i) => i.entry.path);
       if (queue.length === 0) return;

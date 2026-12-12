@@ -2,13 +2,14 @@ import { moveEnd, moveStart, type Timeline } from "@fpvnoise/core";
 import { hitTest, msToPx, pxToMs, type VideoView } from "@fpvnoise/library-store";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { clock } from "../format.js";
-import { useStore } from "../useLibrary.js";
+import { useLibrary, useStore } from "../useLibrary.js";
 
 type Drag = { kind: "start" | "end"; index: number; ms: number };
 
 /** Kept segments over the cut track, the detector's confidence above, and the playhead (04-timeline). */
 export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs: number; onSeek: (ms: number) => void }) {
   const store = useStore();
+  const idle = useLibrary().work.kind === "idle";
   const track = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLCanvasElement>(null);
   const [widthPx, setWidthPx] = useState(0);
@@ -105,6 +106,18 @@ export function TimelineView({ video, nowMs, onSeek }: { video: VideoView; nowMs
           {shown.edited ? " · edited" : ""}
         </span>
         <span className="muted">drag edges · [ ] set start / end · Ctrl+Z undo</span>
+        <button
+          type="button"
+          disabled={!idle}
+          title="Scan this video again; also joins it to a split neighbour when auto-linking is on"
+          onClick={() => {
+            // LIB-14: an edited timeline is never re-scanned without asking
+            if (video.timeline?.edited && !window.confirm(`Rescan ${video.name}? Your edits to its timeline will be replaced.`)) return;
+            void store.scan([video.path]);
+          }}
+        >
+          {video.state === "scanning" ? `Scanning… ${Math.round((video.progress ?? 0) * 100)}%` : "Rescan"}
+        </button>
       </div>
       <canvas className="conf" ref={strip} style={{ width: "100%", height: 10 }} />
       <div className="track" ref={trackRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
