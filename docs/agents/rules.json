@@ -448,6 +448,10 @@
         {
           "ts": 1796861139330,
           "note": "fakeVideo rounded fractional frame requests, so scanVideo asked for 19966.67 ms (breaking DET-02) with all tests green; the FFmpeg source seeked past the last frame and every 30/60 fps video failed on the first real run in the desktop app"
+        },
+        {
+          "ts": 1797116280051,
+          "note": "Again: fakeVideo returns the first frame at or after a time, the FFmpeg source on AVI returned the frame before, and bisect looped forever on a real file with all tests green"
         }
       ]
     }
