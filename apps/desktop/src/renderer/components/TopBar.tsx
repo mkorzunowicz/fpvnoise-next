@@ -1,12 +1,12 @@
-import { useLibrary, useStore } from "../useLibrary.js";
+import { planOutput } from "@fpvnoise/core";
+import { useAddVideos, useLibrary, useStore } from "../useLibrary.js";
+import { entriesOf } from "./FlightsPanel.js";
 import { ScanAllButton } from "./ScanAllButton.js";
 
-export type View = "editor" | "batch";
-
-export function TopBar(props: { view: View; onView: (v: View) => void; settings: boolean; onSettings: (open: boolean) => void }) {
-  const { view, onView } = props;
+export function TopBar(props: { settings: boolean; onSettings: (open: boolean) => void }) {
   const store = useStore();
   const library = useLibrary();
+  const add = useAddVideos();
   const index = library.videos.findIndex((v) => v.path === library.selected);
   const idle = library.work.kind === "idle";
   const go = (delta: number): void => {
@@ -15,31 +15,31 @@ export function TopBar(props: { view: View; onView: (v: View) => void; settings:
   };
   const open = async (): Promise<void> => {
     const videos = await window.fpvnoise.pickFolders();
-    if (!videos) return;
-    await store.addVideos(videos);
-    if (library.selected === null && videos[0]) store.select(store.getSnapshot().videos[0]?.path ?? null);
+    if (videos) await add(videos);
   };
+  const all = planOutput(entriesOf(library), {});
+  const count = all.ok ? all.files.length : 0;
   return (
     <header className="toolbar">
       <button type="button" onClick={() => void open()}>Open folder…</button>
-      {view === "editor" && library.videos.length > 0 ? (
+      {library.videos.length > 0 ? (
         <>
           <button type="button" onClick={() => go(-1)} disabled={index <= 0} aria-label="Previous video">◀</button>
-          <select value={library.selected ?? ""} onChange={(e) => store.select(e.target.value || null)} className="picker">
-            <option value="">Choose a video</option>
-            {library.videos.map((v, i) => (
-              <option key={v.path} value={v.path}>{`${v.name} · ${i + 1} of ${library.videos.length}`}</option>
-            ))}
-          </select>
           <button type="button" onClick={() => go(1)} disabled={index >= library.videos.length - 1} aria-label="Next video">▶</button>
+          <ScanAllButton />
+          <button
+            type="button"
+            className="primary"
+            disabled={!idle || count === 0}
+            title={all.ok ? "Every flight in the library, each to its own file" : all.reason}
+            onClick={() => void store.save("all")}
+          >
+            Save all flights ({count})
+          </button>
+          {!all.ok ? <span className="err small" title={all.reason}>Cannot save all: {all.reason}</span> : null}
         </>
       ) : null}
-      <ScanAllButton />
       <span className="spacer" />
-      <div className="segmented" role="group" aria-label="View">
-        <button type="button" aria-pressed={view === "editor"} onClick={() => onView("editor")}>Editor</button>
-        <button type="button" aria-pressed={view === "batch"} onClick={() => onView("batch")}>Batch</button>
-      </div>
       <button type="button" aria-pressed={props.settings} onClick={() => props.onSettings(!props.settings)}>⚙ Settings</button>
       <span className="muted" title="detectorVersion (CLS-11)">Detector {library.detectorVersion}</span>
     </header>

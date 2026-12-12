@@ -5,7 +5,7 @@ v1 called it the playlist and stored it as an `.m3u8` file.
 
 ## Adding videos
 
-- **LIB-01** `partial: file and folder picker; no drag and drop yet, no CLI` The user MUST be able to add videos by file picker, by drag and drop, and (CLI) by
+- **LIB-01** `partial: picker and drag and drop; no CLI yet` The user MUST be able to add videos by file picker, by drag and drop, and (CLI) by
   path arguments.
 - **LIB-02** `done` Adding a folder MUST add every video inside it, recursively.
 - **LIB-03** `done` Only video files are added. The default extensions are `.mp4 .mov .avi .ts .mkv`,
@@ -20,8 +20,8 @@ v1 called it the playlist and stored it as an `.m3u8` file.
 
 - **LIB-06** `done` The default order is natural sort by file name, so `ORQA0010` comes after
   `ORQA0009`. The same order is used for batch scanning and batch output.
-- **LIB-07** `todo` The user SHOULD be able to filter the list by text.
-- **LIB-08** `partial: the engine makes thumbnails, the app does not show them` Each entry SHOULD show a thumbnail taken a few seconds into the first clean segment,
+- **LIB-07** `done` The user SHOULD be able to filter the list by text.
+- **LIB-08** `done` Each entry SHOULD show a thumbnail taken a few seconds into the first clean segment,
   or at 3 s if the video has not been scanned.
 
 ## Entry state
@@ -31,7 +31,7 @@ detected timeline), *missing* (the file is gone), *error*.
 
 - **LIB-09** `done` A missing file MUST stay in the library, marked *missing*, until the user removes
   it. Its timeline is kept.
-- **LIB-10** `partial: in the store, no button in the app` The user MUST be able to remove entries. Removing an entry never touches the file on
+- **LIB-10** `done` The user MUST be able to remove entries. Removing an entry never touches the file on
   disk.
 
 ## Persistence

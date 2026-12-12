@@ -4,13 +4,13 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, existsSync, readdirSync } from "node:fs";
-import { readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { isVideoPath } from "@fpvnoise/core";
 import { app, BrowserWindow, dialog, ipcMain, protocol, utilityProcess, type IpcMainInvokeEvent, type UtilityProcess } from "electron";
 import { CHANNELS, VIDEO_SCHEME, type WorkerReply, type WorkerRequest } from "../shared/ipc.js";
+import { addable } from "./addable.js";
 import { checkOutputFile, checkScanRequest, PathGuard } from "./guard.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -108,17 +108,6 @@ const workId = (value: unknown): string => {
   return value;
 };
 
-/** LIB-02: every video in the folder, recursively. `split/` holds our own output, so it is left out. */
-async function videosIn(dir: string): Promise<string[]> {
-  const found: string[] = [];
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory() && entry.name.toLowerCase() !== "split") found.push(...(await videosIn(full)));
-    else if (entry.isFile() && isVideoPath(entry.name)) found.push(full);
-  }
-  return found;
-}
-
 function registerIpc(): void {
   const handle = (channel: string, fn: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown): void => {
     ipcMain.handle(channel, (event, ...args) => {
@@ -133,12 +122,17 @@ function registerIpc(): void {
     const win = BrowserWindow.fromWebContents(event.sender);
     const picked = await (win ? dialog.showOpenDialog(win, { properties: ["openDirectory", "multiSelections"] }) : dialog.showOpenDialog({ properties: ["openDirectory", "multiSelections"] }));
     if (picked.canceled) return null;
-    const videos: string[] = [];
-    await grant(picked.filePaths);
-    for (const dir of picked.filePaths) {
-      videos.push(...(await videosIn(dir)));
-    }
-    return videos;
+    const found = await addable(picked.filePaths);
+    await grant(found.roots);
+    return found.videos;
+  });
+
+  // LIB-01: paths come from preload's webUtils.getPathForFile, so only files the user really dropped
+  handle(CHANNELS.addDropped, async (_e, paths) => {
+    if (!Array.isArray(paths) || paths.length > 1000 || !paths.every((p) => typeof p === "string")) throw new TypeError("dropped paths must be strings");
+    const found = await addable(paths as string[]);
+    await grant(found.roots);
+    return found.videos;
   });
 
   handle(CHANNELS.pickOutputFolder, async (event) => {

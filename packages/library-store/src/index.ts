@@ -28,6 +28,7 @@ import {
 
 export * from "./geometry.js";
 export * from "./format.js";
+export * from "./list.js";
 
 export interface FileStat {
   sizeBytes: number;
@@ -69,6 +70,7 @@ export interface VideoView {
   path: string;
   name: string;
   state: EntryState;
+  sizeBytes: number;
   media?: MediaInfo;
   timeline?: Timeline;
   next?: string;
@@ -226,6 +228,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       path: e.path,
       name: nameOf(e.path),
       state: stateOf(i),
+      sizeBytes: e.sizeBytes,
       ...(e.media ? { media: e.media } : {}),
       ...(e.timeline ? { timeline: e.timeline } : {}),
       ...(e.next !== undefined ? { next: e.next } : {}),

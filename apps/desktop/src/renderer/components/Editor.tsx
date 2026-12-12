@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { clock } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { FlightsPanel } from "./FlightsPanel.js";
+import { LibraryPanel } from "./LibraryPanel.js";
 import { SettingsPanel } from "./SettingsPanel.js";
 import { WorkPanel } from "./WorkPanel.js";
 import { TimelineView } from "./TimelineView.js";
@@ -18,7 +19,8 @@ export function Editor({ settings }: { settings: boolean }) {
   const video = library.videos.find((v) => v.path === library.selected) ?? null;
   return (
     <div className="editor">
-      <main className="stage">{video ? <Player key={video.path} video={video} /> : <div className="empty small">Choose a video above.</div>}</main>
+      <LibraryPanel />
+      <main className="stage">{video ? <Player key={video.path} video={video} /> : <div className="empty small">Choose a video in the library.</div>}</main>
       {settings ? (
         <aside className="side">
           <SettingsPanel example={video?.name} />

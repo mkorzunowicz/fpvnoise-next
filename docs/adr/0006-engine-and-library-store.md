@@ -12,6 +12,9 @@ progress, undo, saving) live so that a second UI does not re-implement it.
 The desktop layout is a large player with a flights panel (the editor view), plus a batch table
 of the whole library as a second view; both show the same state.
 
+*Amended 2026-12-13:* the batch table became a library column beside the player (Option A of
+`.agent/reports/desktop-library-mockup.html`), so there is one view. The store is unchanged.
+
 ## Decision
 
 1. **Engine** (in `packages/core`): `createEngine(ports, detectorBundle)` returns four coarse

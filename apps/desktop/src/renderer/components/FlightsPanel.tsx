@@ -10,7 +10,7 @@ const fileName = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), p.l
 export function entriesOf(library: LibrarySnapshot): LibraryEntry[] {
   return library.videos.map((v) => ({
     path: v.path,
-    sizeBytes: 0,
+    sizeBytes: v.sizeBytes,
     modifiedAt: "",
     ...(v.media ? { media: v.media } : {}),
     ...(v.timeline ? { timeline: v.timeline } : {}),

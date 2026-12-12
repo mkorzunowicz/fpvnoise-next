@@ -114,7 +114,7 @@ describe("library store (ADR 0006)", () => {
 
     expect(paths(store)).toEqual(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4", "D:/dvr/PICT0047.AVI"]);
     const [first, , broken] = store.getSnapshot().videos;
-    expect(first).toMatchObject({ name: "ORQA0009.MP4", state: "not-scanned", media: { durationMs: 312_000 } });
+    expect(first).toMatchObject({ name: "ORQA0009.MP4", state: "not-scanned", sizeBytes: 1_000_000, media: { durationMs: 312_000 } });
     expect(broken).toMatchObject({ state: "error", error: expect.stringMatching(/moov atom/) });
   });
 

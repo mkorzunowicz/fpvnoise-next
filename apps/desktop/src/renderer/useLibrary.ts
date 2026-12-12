@@ -14,3 +14,14 @@ export function useLibrary(): LibrarySnapshot {
   const store = useStore();
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }
+
+/** Adds videos (from the folder picker or a drop) and selects the first one if nothing is selected yet. */
+export function useAddVideos(): (paths: readonly string[]) => Promise<void> {
+  const store = useStore();
+  return async (paths) => {
+    if (paths.length === 0) return;
+    await store.addVideos(paths);
+    const s = store.getSnapshot();
+    if (s.selected === null) store.select(s.videos[0]?.path ?? null);
+  };
+}

@@ -8,6 +8,7 @@ import type { EngineScanResult, MediaInfo, OutputFile, PostProcessSettings, RgbF
 export const CHANNELS = {
   info: "app:info",
   pickFolders: "app:pick-folders",
+  addDropped: "app:add-dropped",
   stat: "app:stat",
   loadLibrary: "library:load",
   saveLibrary: "library:save",
@@ -47,6 +48,8 @@ export interface DesktopApi {
   info(): Promise<AppInfo>;
   /** Opens the folder picker and returns every video inside, recursively (LIB-02); null if cancelled. */
   pickFolders(): Promise<string[] | null>;
+  /** LIB-01: the videos in files and folders dropped on the window (folders recursively); their folders are opened to the app. */
+  addDropped(files: readonly File[]): Promise<string[]>;
   /** OUT-03: a folder for saved flights, with forward slashes; null if cancelled. */
   pickOutputFolder(): Promise<string | null>;
   stat(path: string): Promise<{ sizeBytes: number; modifiedAt: string } | null>;

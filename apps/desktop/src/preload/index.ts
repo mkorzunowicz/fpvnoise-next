@@ -2,12 +2,14 @@
  * The only bridge between the sandboxed renderer and main: named functions, no ipcRenderer
  * (docs/agents/electron.md). Exposed as `window.fpvnoise`.
  */
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import { CHANNELS, VIDEO_SCHEME, type DesktopApi, type WorkProgress } from "../shared/ipc.js";
 
 const api: DesktopApi = {
   info: () => ipcRenderer.invoke(CHANNELS.info),
   pickFolders: () => ipcRenderer.invoke(CHANNELS.pickFolders),
+  // getPathForFile gives "" for a File the page made itself, so the page cannot name paths to open
+  addDropped: (files) => ipcRenderer.invoke(CHANNELS.addDropped, files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
   stat: (path) => ipcRenderer.invoke(CHANNELS.stat, path),
   loadLibrary: () => ipcRenderer.invoke(CHANNELS.loadLibrary),
   saveLibrary: (data) => ipcRenderer.invoke(CHANNELS.saveLibrary, data),
