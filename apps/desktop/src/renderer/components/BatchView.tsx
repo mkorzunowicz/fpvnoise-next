@@ -6,6 +6,7 @@ import { entriesOf } from "./FlightsPanel.js";
 import { Thumb } from "./Thumb.js";
 import { SettingsPanel } from "./SettingsPanel.js";
 import { WorkPanel } from "./WorkPanel.js";
+import { ScanAllButton } from "./ScanAllButton.js";
 
 const STATE: Record<VideoView["state"], [string, string]> = {
   "not-scanned": ["not scanned", "p-no"],
@@ -28,14 +29,7 @@ export function BatchView({ onEdit, settings }: { onEdit: () => void; settings: 
     <div className="batch">
       <div className="batch-table">
         <div className="toolbar inner">
-          <button
-            type="button"
-            disabled={!idle || library.toScan === 0}
-            title={library.toScan === 0 ? "Every video is scanned with this detector. To scan one again, use Rescan in the editor." : undefined}
-            onClick={() => void store.scan("all")}
-          >
-            {library.toScan > 0 ? `Scan all (${library.toScan})` : "Scan all"}
-          </button>
+          <ScanAllButton />
           <button type="button" className="primary" disabled={!idle || !all.ok || all.files.length === 0} onClick={() => void store.save("all")}>
             Save all flights ({all.ok ? all.files.length : 0})
           </button>

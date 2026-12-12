@@ -1,4 +1,5 @@
 import { useLibrary, useStore } from "../useLibrary.js";
+import { ScanAllButton } from "./ScanAllButton.js";
 
 export type View = "editor" | "batch";
 
@@ -33,14 +34,7 @@ export function TopBar(props: { view: View; onView: (v: View) => void; settings:
           <button type="button" onClick={() => go(1)} disabled={index >= library.videos.length - 1} aria-label="Next video">▶</button>
         </>
       ) : null}
-      <button
-        type="button"
-        disabled={!idle || library.toScan === 0}
-        title={library.toScan === 0 ? "Every video is scanned with this detector. To scan one again, use Rescan above its timeline." : `Scan the ${library.toScan} video${library.toScan === 1 ? "" : "s"} not scanned with this detector`}
-        onClick={() => void store.scan("all")}
-      >
-        {library.toScan > 0 ? `Scan all (${library.toScan})` : "Scan all"}
-      </button>
+      <ScanAllButton />
       <span className="spacer" />
       <div className="segmented" role="group" aria-label="View">
         <button type="button" aria-pressed={view === "editor"} onClick={() => onView("editor")}>Editor</button>
