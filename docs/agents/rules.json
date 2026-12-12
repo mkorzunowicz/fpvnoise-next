@@ -172,7 +172,8 @@
       "id": "write-fake",
       "label": "Write or change a fake port for tests",
       "when": null
-    }
+    },
+    { "id": "mark-spec-progress", "label": "Mark how far a spec requirement is built", "when": null }
   ],
   "rules": [
     {
@@ -532,6 +533,36 @@
           "ts": 1797116280051,
           "note": "Again: fakeVideo returns the first frame at or after a time, the FFmpeg source on AVI returned the frame before, and bisect looped forever on a real file with all tests green"
         }
+      ]
+    },
+    {
+      "id": "effect-block-body",
+      "kind": "tripwire",
+      "level": "enforced",
+      "status": "proposed",
+      "title": "Give every React effect a block body",
+      "situation": "edit-desktop",
+      "target": "apps/desktop/src/renderer",
+      "source": "Proposed by an agent",
+      "evidence": "useEffect(() => el.scrollIntoView(...)) returned scrollIntoView's Promise in Electron's Chromium; React called it as a cleanup and threw 'destroy_ is not a function' on re-render. Typecheck passed because EffectCallback accepts the value; a source check for 'useEffect(() =>' without '{' would catch it.",
+      "check": null,
+      "votes": [
+        { "ts": 1797119864399, "category": "checks", "note": "useEffect(() => el.scrollIntoView(...)) returned scrollIntoView's Promise in Electron's Chromium; React called it as a cleanup and threw 'destroy_ is not a function' on re-render. Typecheck passed because EffectCallback accepts the value; a source check for 'useEffect(() =>' without '{' would catch it." }
+      ]
+    },
+    {
+      "id": "spec-marks-by-behaviour",
+      "kind": "guide",
+      "level": "jit",
+      "status": "proposed",
+      "title": "Find a requirement's code by its behaviour and components before marking it partial or todo",
+      "situation": "mark-spec-progress",
+      "target": "docs/specs/00-overview.md",
+      "source": "Proposed by an agent",
+      "evidence": "Marked LIB-08 'the app does not show thumbnails' after grepping for 'thumbnail'; the Batch view showed them through a Thumb component. The mark is read as truth, so a wrong todo sends the next agent to rebuild what exists.",
+      "check": null,
+      "votes": [
+        { "ts": 1797119864898, "category": "navigation", "note": "Marked LIB-08 'the app does not show thumbnails' after grepping for 'thumbnail'; the Batch view showed them through a Thumb component. The mark is read as truth, so a wrong todo sends the next agent to rebuild what exists." }
       ]
     }
   ]
