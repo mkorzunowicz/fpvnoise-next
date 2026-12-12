@@ -4,9 +4,10 @@
  * a worker process and reaches it over IPC; other apps call it in-process.
  */
 import { createDetector, parseStage1Bundle, type Classify } from "../classifier/index.js";
+import { frameSimilarity } from "../link/index.js";
 import type { MediaInfo, OutputFile, Timeline } from "../model.js";
 import type { CancelSignal, CnnRunner, Cutter, CutProgress, FrameSource, RgbFrame } from "../ports.js";
-import { scanVideo, toTimeline, type PostProcessSettings, type RawSegment, type ScanProgress, type ScanVerdict } from "../scan/index.js";
+import { CLASSIFIER_FRAME_HEIGHT, scanVideo, toTimeline, type PostProcessSettings, type RawSegment, type ScanProgress, type ScanVerdict } from "../scan/index.js";
 
 export interface Detector {
   classify: Classify;
@@ -45,6 +46,8 @@ export interface Engine {
   save(file: OutputFile, options: { overwrite: boolean; onProgress?: (p: CutProgress) => void }, signal?: CancelSignal): Promise<SaveResult>;
   /** A frame for the library list (LIB-08). */
   thumbnail(uri: string, atMs: number, height?: number): Promise<RgbFrame>;
+  /** LNK-04: how alike the last frame of `a` and the first frame of `b` are, -1 to 1. */
+  continuity(a: string, b: string, signal?: CancelSignal): Promise<number>;
 }
 
 export const THUMBNAIL_HEIGHT = 96;
@@ -78,6 +81,14 @@ export function createEngine(
       const [frame] = await ports.source.frames(uri, { timeMs: atMs, height, count: 1 });
       if (!frame) throw new RangeError(`no frame at ${atMs} ms in ${uri}`);
       return frame;
+    },
+    async continuity(a, b, signal) {
+      const media = await ports.source.probe(a, signal);
+      // floor: whole milliseconds (DET-02), and a seek past the last frame finds nothing
+      const lastMs = Math.max(0, Math.floor(media.durationMs - media.frameDurationMs));
+      const [last] = await ports.source.frames(a, { timeMs: lastMs, height: CLASSIFIER_FRAME_HEIGHT, count: 1 }, signal);
+      const [first] = await ports.source.frames(b, { timeMs: 0, height: CLASSIFIER_FRAME_HEIGHT, count: 1 }, signal);
+      return last && first ? frameSimilarity(last, first) : 0;
     },
   };
 }

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { OutputFile } from "../model.js";
-import type { Cutter } from "../ports.js";
-import { DEFAULT_POST_PROCESS, ScanCancelledError } from "../scan/index.js";
+import { LINK_SIMILARITY } from "../link/index.js";
+import type { Cutter, FrameSource } from "../ports.js";
+import { CLASSIFIER_FRAME_HEIGHT, DEFAULT_POST_PROCESS, ScanCancelledError } from "../scan/index.js";
 import { fakeVideo } from "../testing/fakeVideo.js";
 import { createEngine, loadDetector } from "./index.js";
 
@@ -75,6 +76,27 @@ describe("createEngine (ADR 0006)", () => {
   it("LIB-08: takes a thumbnail frame at the requested height", async () => {
     const frame = await engineFor(fakeVideo({ durationMs: FIVE_MINUTES })).thumbnail("v.mp4", 3_000);
     expect(frame.timeMs).toBe(3_000);
+  });
+
+  it("LNK-04: compares the last frame of A with the first frame of B", async () => {
+    // two 30 fps videos; A's last frame and B's first show one scene, C shows another
+    const scene = (seed: number): Uint8Array => Uint8Array.from({ length: 16 * 12 * 3 }, (_, i) => (Math.floor(i / 3) * seed) % 251);
+    const pictures: Record<string, Uint8Array> = { "A.mp4": scene(13), "B.mp4": scene(13), "C.mp4": scene(101) };
+    const asked: string[] = [];
+    const source: FrameSource = {
+      probe: async () => ({ durationMs: 20_000, frameDurationMs: 1000 / 30, width: 16, height: 12, fps: 30, codec: "h264", container: "mp4" }),
+      frames: async (uri, request) => {
+        asked.push(`${uri}@${request.timeMs}h${request.height}`);
+        return [{ timeMs: request.timeMs, width: 16, height: 12, data: pictures[uri] as Uint8Array }];
+      },
+      keyframes: async () => [],
+    };
+    const engine = createEngine({ source, cutter: recordingCutter() }, { classify: async () => ({ label: "clean", pNoise: 0, stage: "features" }), version: "v" });
+
+    expect(await engine.continuity("A.mp4", "B.mp4")).toBeCloseTo(1, 6);
+    expect(await engine.continuity("A.mp4", "C.mp4")).toBeLessThan(LINK_SIMILARITY);
+    // the last frame starts at 19_966.67 ms: asked for at a whole millisecond (DET-02)
+    expect(asked.slice(0, 2)).toEqual([`A.mp4@19966h${CLASSIFIER_FRAME_HEIGHT}`, `B.mp4@0h${CLASSIFIER_FRAME_HEIGHT}`]);
   });
 });
 
