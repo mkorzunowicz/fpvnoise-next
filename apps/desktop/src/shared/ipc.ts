@@ -16,6 +16,7 @@ export const CHANNELS = {
   save: "engine:save",
   thumbnail: "engine:thumbnail",
   continuity: "engine:continuity",
+  preview: "engine:preview",
   cancel: "engine:cancel",
   progress: "engine:progress",
 } as const;
@@ -36,7 +37,10 @@ export interface ScanRequest {
   postProcess: PostProcessSettings;
 }
 
-export type WorkProgress = { kind: "scan"; progress: ScanProgress } | { kind: "save"; doneMs: number; totalMs: number };
+export type WorkProgress =
+  | { kind: "scan"; progress: ScanProgress }
+  | { kind: "save"; doneMs: number; totalMs: number }
+  | { kind: "preview"; doneMs: number; durationMs: number };
 
 export interface DesktopApi {
   info(): Promise<AppInfo>;
@@ -52,6 +56,8 @@ export interface DesktopApi {
   thumbnail(path: string, atMs: number): Promise<RgbFrame>;
   /** LNK-04: how alike the last frame of `a` and the first of `b` are. */
   continuity(a: string, b: string): Promise<number>;
+  /** APP-02: the path of a playable preview copy, made and cached on first use. */
+  preview(id: string, path: string): Promise<string>;
   cancel(id: string): void;
   onProgress(listener: (id: string, progress: WorkProgress) => void): () => void;
   videoUrl(path: string): string;
@@ -65,6 +71,7 @@ export type WorkerRequest =
   | { id: string; op: "save"; file: OutputFile; overwrite: boolean }
   | { id: string; op: "thumbnail"; path: string; atMs: number }
   | { id: string; op: "continuity"; a: string; b: string }
+  | { id: string; op: "preview"; path: string; dest: string }
   | { id: string; op: "cancel"; target: string };
 
 export type WorkerReply =

@@ -86,3 +86,4 @@ tbody tr { cursor: default; }
 .p-no { background: var(--panel2); color: var(--muted); }
 .minitl { width: 200px; height: 12px; border-radius: 2px; background: var(--cutbg); position: relative; overflow: hidden; }
 .minitl i { position: absolute; top: 0; bottom: 0; background: var(--kept); }
+.unplayable .prog { margin: 10px 0 6px; }

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createEngine, loadDetector, ScanCancelledError, type Detector, type Engine } from "@fpvnoise/core";
-import { createCutter, createFrameSource, ffmpegTools } from "@fpvnoise/ffmpeg";
+import { createCutter, createFrameSource, createPreviewer, ffmpegTools } from "@fpvnoise/ffmpeg";
 import { createOnnxRunner } from "@fpvnoise/onnx-node";
 import type { AppInfo, WorkerReply, WorkerRequest } from "../shared/ipc.js";
 
@@ -36,8 +36,10 @@ async function detector(): Promise<Detector> {
   }
 }
 
+const tools = ffmpegTools(ffmpegDir);
+const previewer = createPreviewer(tools);
+
 const ready: Promise<Engine> = (async () => {
-  const tools = ffmpegTools(ffmpegDir);
   if (!existsSync(tools.ffmpeg)) problems.push(`FFmpeg not found in "${ffmpegDir}": nothing can be probed or scanned.`);
   return createEngine({ source: createFrameSource(tools), cutter: createCutter(tools) }, await detector());
 })();
@@ -77,6 +79,20 @@ async function handle(req: WorkerRequest): Promise<unknown> {
           { overwrite: req.overwrite, onProgress: (p) => reply({ id: req.id, progress: { kind: "save", doneMs: p.doneMs, totalMs: p.totalMs } }) },
           controller.signal,
         );
+      } finally {
+        running.delete(req.id);
+      }
+    }
+    case "preview": {
+      if (existsSync(req.dest)) return req.dest;
+      const controller = new AbortController();
+      running.set(req.id, controller);
+      try {
+        await previewer.make(req.path, req.dest, {
+          signal: controller.signal,
+          onProgress: (p) => reply({ id: req.id, progress: { kind: "preview", doneMs: p.doneMs, durationMs: p.durationMs } }),
+        });
+        return req.dest;
       } finally {
         running.delete(req.id);
       }

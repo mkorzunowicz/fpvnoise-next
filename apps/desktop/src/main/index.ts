@@ -2,7 +2,7 @@
  * Main process: the window, the video protocol, the folder picker, the library file and the IPC
  * handlers. Heavy work goes to the scan worker (docs/agents/electron.md, ADR 0006).
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, existsSync, readdirSync } from "node:fs";
 import { readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -19,6 +19,10 @@ const libraryFile = (): string => path.join(app.getPath("userData"), "library.js
 // Folders the user picked, in this run or an earlier one. Only main writes this file; library.json
 // comes from the renderer, so a path in it grants nothing.
 const grantsFile = (): string => path.join(app.getPath("userData"), "grants.json");
+/** APP-02: preview copies, named after the video's path, size and time so a changed file gets a new one. */
+const previewDir = (): string => path.join(app.getPath("userData"), "previews");
+/** Part of each preview's name: a new recipe (codec, range, size) makes new copies. */
+const PREVIEW_RECIPE = "vp9-420-tv-1";
 
 async function writeAtomically(file: string, text: string): Promise<void> {
   const temp = `${file}.tmp`;
@@ -167,6 +171,13 @@ function registerIpc(): void {
   handle(CHANNELS.probe, (_e, p) => ask({ id: randomUUID(), op: "probe", path: guard.check(p) }));
   handle(CHANNELS.continuity, (_e, a, b) => ask({ id: randomUUID(), op: "continuity", a: guard.check(a), b: guard.check(b) }));
 
+  handle(CHANNELS.preview, async (event, id, p) => {
+    const source = guard.check(p);
+    const s = await stat(source);
+    const key = createHash("sha256").update(`${PREVIEW_RECIPE}|${source}|${s.size}|${s.mtimeMs}`).digest("hex").slice(0, 32);
+    return ask({ id: workId(id), op: "preview", path: source, dest: path.join(previewDir(), `${key}.webm`) }, event.sender);
+  });
+
   handle(CHANNELS.thumbnail, (_e, p, atMs) =>
     ask({ id: randomUUID(), op: "thumbnail", path: guard.check(p), atMs: typeof atMs === "number" && atMs >= 0 ? Math.round(atMs) : 3_000 }),
   );
@@ -195,7 +206,8 @@ async function serveVideo(request: Request): Promise<Response> {
     return new Response("not allowed", { status: 403 });
   }
   const size = (await stat(file)).size;
-  const type = file.toLowerCase().endsWith(".mov") ? "video/quicktime" : "video/mp4";
+  const types: Record<string, string> = { ".webm": "video/webm", ".mkv": "video/x-matroska", ".mov": "video/quicktime", ".avi": "video/x-msvideo" };
+  const type = types[path.extname(file).toLowerCase()] ?? "video/mp4";
   const range = /bytes=(\d*)-(\d*)/.exec(request.headers.get("range") ?? "");
   if (!range) {
     return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, {
@@ -255,6 +267,7 @@ app.on("second-instance", () => {
 
 void app.whenReady().then(async () => {
   await grant([]);
+  guard.allowRoot(previewDir()); // only for playing them back
   protocol.handle(VIDEO_SCHEME, serveVideo);
   registerIpc();
   worker = startWorker();

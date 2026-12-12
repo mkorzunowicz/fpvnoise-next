@@ -22,6 +22,42 @@ export function Editor() {
   );
 }
 
+type Preview =
+  | { kind: "none" }
+  | { kind: "making"; done: number }
+  | { kind: "ready"; url: string; fail: () => void }
+  | { kind: "failed"; reason: string };
+
+/** APP-02: once the original cannot play, a preview copy is made (or found in the cache) and played instead. */
+function usePreview(video: VideoView, needed: boolean): Preview {
+  const [preview, setPreview] = useState<Preview>({ kind: "none" });
+  useEffect(() => {
+    if (!needed) return;
+    const api = window.fpvnoise;
+    const id = crypto.randomUUID();
+    let live = true;
+    setPreview({ kind: "making", done: 0 });
+    const off = api.onProgress((pid, p) => {
+      if (live && pid === id && p.kind === "preview") setPreview({ kind: "making", done: p.durationMs > 0 ? p.doneMs / p.durationMs : 0 });
+    });
+    api.preview(id, video.path).then(
+      (file) => {
+        if (live) setPreview({ kind: "ready", url: api.videoUrl(file), fail: () => setPreview({ kind: "failed", reason: "the copy did not play either" }) });
+      },
+      (e: unknown) => {
+        // IPC wraps errors; keep the worker's message
+        if (live) setPreview({ kind: "failed", reason: String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, "") });
+      },
+    );
+    return () => {
+      live = false;
+      off();
+      api.cancel(id);
+    };
+  }, [needed, video.path]);
+  return preview;
+}
+
 function Player({ video }: { video: VideoView }) {
   const store = useStore();
   const { canUndo } = useLibrary();
@@ -30,6 +66,7 @@ function Player({ video }: { video: VideoView }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [unplayable, setUnplayable] = useState(false);
+  const preview = usePreview(video, unplayable);
   const frameMs = video.media?.frameDurationMs ?? 40;
   const durationMs = video.media?.durationMs ?? video.timeline?.durationMs ?? 0;
 
@@ -106,17 +143,25 @@ function Player({ video }: { video: VideoView }) {
   return (
     <>
       <div className="video" onDoubleClick={() => void ref.current?.requestFullscreen()}>
-        {unplayable ? (
+        {unplayable && preview.kind !== "ready" ? (
           <div className="unplayable">
-            This format cannot play here ({video.name}). Scanning and saving still work; a preview copy for playback is planned (APP-02).
+            {preview.kind === "failed" ? (
+              <>{video.name} cannot play here, and no preview copy could be made: {preview.reason}. Scanning and saving still work.</>
+            ) : (
+              <>
+                Making a preview copy to play {video.name}… {Math.round((preview.kind === "making" ? preview.done : 0) * 100)}%
+                <div className="prog"><i style={{ width: `${(preview.kind === "making" ? preview.done : 0) * 100}%` }} /></div>
+                <span className="small">Only for playback: scanning and saving use the original.</span>
+              </>
+            )}
           </div>
         ) : (
           <video
             ref={ref}
-            src={window.fpvnoise.videoUrl(video.path)}
+            src={preview.kind === "ready" ? preview.url : window.fpvnoise.videoUrl(video.path)}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
-            onError={() => setUnplayable(true)}
+            onError={() => (preview.kind === "ready" ? preview.fail() : setUnplayable(true))}
             onClick={toggle}
           />
         )}
