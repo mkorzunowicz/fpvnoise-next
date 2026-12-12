@@ -293,7 +293,13 @@
           ],
           "file": "docs/agents/media\\.md$"
         }
-      }
+      },
+      "votes": [
+        {
+          "ts": 1797113865326,
+          "note": "The APP-02 VP9 preview probed fine and FFmpeg decoded it, but Chromium failed mid-stream because it kept the MJPEG's full colour range; media.md should say to play output meant for the player in Chromium"
+        }
+      ]
     },
     {
       "id": "read-electron-guide",
