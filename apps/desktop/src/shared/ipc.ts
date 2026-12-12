@@ -16,6 +16,7 @@ export const CHANNELS = {
   save: "engine:save",
   thumbnail: "engine:thumbnail",
   continuity: "engine:continuity",
+  pickOutputFolder: "app:pick-output-folder",
   preview: "engine:preview",
   cancel: "engine:cancel",
   progress: "engine:progress",
@@ -46,6 +47,8 @@ export interface DesktopApi {
   info(): Promise<AppInfo>;
   /** Opens the folder picker and returns every video inside, recursively (LIB-02); null if cancelled. */
   pickFolders(): Promise<string[] | null>;
+  /** OUT-03: a folder for saved flights, with forward slashes; null if cancelled. */
+  pickOutputFolder(): Promise<string | null>;
   stat(path: string): Promise<{ sizeBytes: number; modifiedAt: string } | null>;
   loadLibrary(): Promise<unknown>;
   saveLibrary(data: unknown): Promise<void>;

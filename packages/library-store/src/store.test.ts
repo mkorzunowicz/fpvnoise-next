@@ -21,6 +21,8 @@ type Script = Record<string, { durationMs: number; kept?: [number, number][]; pr
 interface FakeEngine extends Engine {
   scanned: string[];
   saved: OutputFile[];
+  /** The overwrite flag of each save. */
+  overwrites: boolean[];
   /** "A>B" pairs asked about, and the similarity to answer (0.9 when not set). */
   compared: string[];
   similarity: Record<string, number>;
@@ -34,6 +36,7 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
     detectorVersion: version,
     scanned: [],
     saved: [],
+    overwrites: [],
     compared: [],
     similarity: {},
     hold() {
@@ -60,12 +63,14 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
         segments: (v.kept ?? [[0, v.durationMs]]).map(([startMs, endMs]) => ({ startMs, endMs, origin: "detected" })),
         scan: { detectorVersion: version, stepMs: o.stepMs, finishedAt: "2026-12-10T00:00:00Z" },
         edited: false,
+        raw: (v.kept ?? [[0, v.durationMs]]).map(([startMs, endMs]) => ({ startMs, endMs })),
       };
       o.onProgress?.({ phase: "refine", doneMs: v.durationMs, durationMs: v.durationMs });
       return { media: media(v.durationMs), timeline, raw: [], verdicts: [{ timeMs: 0, label: "clean", pNoise: 0.01 }] };
     },
-    async save(file) {
-      if (file.path.includes("_exists")) throw new Error(`${file.path} exists; not overwritten (OUT-05)`);
+    async save(file, o) {
+      engine.overwrites.push(o.overwrite);
+      if (file.path.includes("_exists") && !o.overwrite) throw new Error(`${file.path} exists; not overwritten (OUT-05)`);
       engine.saved.push(file);
       return { path: file.path, sizeBytes: 10, durationMs: 1 };
     },
@@ -309,5 +314,63 @@ describe("auto-linking (05-linking)", () => {
     await store.scan("all");
     expect(nextOf(store, NINE)).toBeUndefined();
     expect(store.getSnapshot().videos.map((v) => v.state)).toEqual(["scanned", "scanned"]);
+  });
+});
+
+describe("settings (APP-07, APP-08)", () => {
+  // two kept ranges a second apart: the default 1.5 s bridge would join them, a 0.5 s one would not
+  const GAPPY: Script = { "D:/dvr/ORQA0001.MP4": { durationMs: 100_000, kept: [[10_000, 50_000], [51_000, 90_000]] } };
+  const ONE = "D:/dvr/ORQA0001.MP4";
+  const segmentsOf = (store: LibraryStore): string[] =>
+    (store.getSnapshot().videos[0]?.timeline?.segments ?? []).map((s) => `${s.startMs}-${s.endMs}`);
+
+  it("DET-04: new post-processing re-applies to scanned videos without a scan, and survives a restart", async () => {
+    const engine = fakeEngine(GAPPY);
+    const d = deps(engine);
+    const store = await openLibraryStore(d);
+    await store.addVideos([ONE]);
+    await store.scan([ONE]);
+
+    store.updateSettings({ postProcess: { ...DEFAULT_POST_PROCESS, bridgeGapMs: 1_500 } });
+    expect(segmentsOf(store)).toEqual(["10000-90000"]);
+    store.updateSettings({ postProcess: { ...DEFAULT_POST_PROCESS, bridgeGapMs: 500, padBeforeMs: 500 } });
+    expect(segmentsOf(store)).toEqual(["9500-50000", "50500-90000"]);
+    expect(engine.scanned).toEqual([ONE]);
+
+    await settle();
+    const reopened = await openLibraryStore(deps(fakeEngine(GAPPY), d.writes.at(-1)));
+    reopened.updateSettings({ postProcess: { ...DEFAULT_POST_PROCESS, bridgeGapMs: 1_500 } });
+    expect(segmentsOf(reopened)).toEqual(["10000-90000"]);
+  });
+
+  it("TL-03: a video the user edited keeps its edits when settings change", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(GAPPY)));
+    await store.addVideos([ONE]);
+    await store.scan([ONE]);
+    store.edit(ONE, (t, f) => moveStart(t, 0, 20_000, f));
+    const before = segmentsOf(store);
+    store.updateSettings({ postProcess: { ...DEFAULT_POST_PROCESS, bridgeGapMs: 0 } });
+    expect(segmentsOf(store)).toEqual(before);
+  });
+
+  it("OUT-04, OUT-05: saving follows the name pattern and the overwrite setting", async () => {
+    const engine = fakeEngine(GAPPY);
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos([ONE]);
+    await store.scan([ONE]);
+    store.updateSettings({ namePattern: "{name}_exists_{n}", overwrite: true });
+    await store.save([ONE]);
+    // the fake scan keeps both ranges as they are: two flights
+    expect(engine.saved.map((f) => f.path)).toEqual(["D:/dvr/split/ORQA0001_exists_1.MP4", "D:/dvr/split/ORQA0001_exists_2.MP4"]);
+    expect(engine.overwrites).toEqual([true, true]);
+    expect(store.getSnapshot().lastSave?.failed).toEqual([]);
+  });
+
+  it("OUT-03: an empty output folder goes back to split/ next to each video", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(GAPPY)));
+    store.updateSettings({ outputDir: "E:/flights" });
+    expect(store.getSnapshot().settings.outputDir).toBe("E:/flights");
+    store.updateSettings({ outputDir: "" });
+    expect("outputDir" in store.getSnapshot().settings).toBe(false);
   });
 });

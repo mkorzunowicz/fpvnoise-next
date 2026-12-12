@@ -5,6 +5,7 @@
  * 04-timeline, 05-linking, 06-output, 07-desktop-app.
  */
 import {
+  DEFAULT_NAME_PATTERN,
   DEFAULT_POST_PROCESS,
   LINK_SIMILARITY,
   naturalCompare,
@@ -12,6 +13,7 @@ import {
   planOutput,
   proposeLinks,
   samePath,
+  toTimeline,
   type CancelSignal,
   type Engine,
   type EntryState,
@@ -46,11 +48,21 @@ export interface Settings {
   postProcess: PostProcessSettings;
   /** LNK-10: link split flights after each scan. */
   autoLink: boolean;
-  /** OUT-03: instead of `split/` next to each video. */
+  /** OUT-03: instead of `split/` next to each video; "" in updateSettings goes back to that. */
   outputDir?: string;
+  /** OUT-04: {name} and {n}; checked by the plan. */
+  namePattern: string;
+  /** OUT-05: replace existing files instead of skipping them. */
+  overwrite: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { stepMs: 5_000, postProcess: DEFAULT_POST_PROCESS, autoLink: true };
+export const DEFAULT_SETTINGS: Settings = {
+  stepMs: 5_000,
+  postProcess: DEFAULT_POST_PROCESS,
+  autoLink: true,
+  namePattern: DEFAULT_NAME_PATTERN,
+  overwrite: false,
+};
 
 export interface VideoView {
   path: string;
@@ -110,7 +122,7 @@ export interface LibraryStore {
   redo(): void;
   /** LNK-09: `next` null unlinks. */
   link(path: string, next: string | null): void;
-  /** Plans and writes the flights touching `target` (OUT-01). Existing files are skipped unless `overwrite` (OUT-05). */
+  /** Plans and writes the flights touching `target` (OUT-01). Existing files are skipped unless `overwrite`, which defaults to the setting (OUT-05). */
   save(target: readonly string[] | "all", options?: { overwrite?: boolean }): Promise<void>;
   updateSettings(change: Partial<Settings>): void;
 }
@@ -161,6 +173,8 @@ function parseSettings(value: unknown): Settings {
       padAfterMs: num(pp["padAfterMs"], d.padAfterMs),
     },
     autoLink: typeof o["autoLink"] === "boolean" ? o["autoLink"] : DEFAULT_SETTINGS.autoLink,
+    namePattern: typeof o["namePattern"] === "string" && o["namePattern"] ? o["namePattern"] : DEFAULT_SETTINGS.namePattern,
+    overwrite: o["overwrite"] === true,
     ...(typeof o["outputDir"] === "string" && o["outputDir"] ? { outputDir: o["outputDir"] } : {}),
   };
 }
@@ -464,6 +478,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
         items.map((i) => i.entry),
         {
           ...(settings.outputDir ? { outputDir: settings.outputDir } : {}),
+          namePattern: settings.namePattern,
           ...(target === "all" ? {} : { only: target.map((p) => find(p)?.entry.path ?? p) }),
         },
       );
@@ -481,7 +496,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
           work = { kind: "saving", current: file.path, done, total: plan.files.length };
           changed();
           try {
-            report.written.push(await engine.save(file, { overwrite: options.overwrite ?? false }, source.signal));
+            report.written.push(await engine.save(file, { overwrite: options.overwrite ?? settings.overwrite }, source.signal));
           } catch (e) {
             if (source.signal.aborted) break;
             report.failed.push({ path: file.path, reason: message(e) });
@@ -497,6 +512,17 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
 
     updateSettings(change) {
       settings = { ...settings, ...change };
+      if (settings.outputDir === "") {
+        const { outputDir: _, ...rest } = settings;
+        settings = rest; // OUT-03: back to split/ next to each video
+      }
+      // DET-04: re-apply post-processing to every scanned video the user has not edited
+      if (change.postProcess) {
+        for (const i of items) {
+          const t = i.entry.timeline;
+          if (t && !t.edited && t.raw) i.entry.timeline = { ...toTimeline(t.raw, t.durationMs, settings.postProcess, t.scan), raw: t.raw };
+        }
+      }
       changed({ persist: true });
     },
   };

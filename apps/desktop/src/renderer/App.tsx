@@ -7,9 +7,10 @@ import { useLibrary } from "./useLibrary.js";
 export function App({ problems }: { problems: string[] }) {
   const library = useLibrary();
   const [view, setView] = useState<View>("editor");
+  const [settings, setSettings] = useState(false);
   return (
     <div className="app">
-      <TopBar view={view} onView={setView} />
+      <TopBar view={view} onView={setView} settings={settings} onSettings={setSettings} />
       {problems.map((p) => (
         <div className="banner" key={p}>{p}</div>
       ))}
@@ -20,9 +21,9 @@ export function App({ problems }: { problems: string[] }) {
           <p>fpvnoise finds the static, keeps the flights and saves them without re-encoding. Your videos are never changed.</p>
         </div>
       ) : view === "editor" ? (
-        <Editor />
+        <Editor settings={settings} />
       ) : (
-        <BatchView onEdit={() => setView("editor")} />
+        <BatchView settings={settings} onEdit={() => setView("editor")} />
       )}
     </div>
   );

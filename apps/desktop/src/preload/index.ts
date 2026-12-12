@@ -16,6 +16,7 @@ const api: DesktopApi = {
   save: (id, file, overwrite) => ipcRenderer.invoke(CHANNELS.save, id, file, overwrite),
   thumbnail: (path, atMs) => ipcRenderer.invoke(CHANNELS.thumbnail, path, atMs),
   continuity: (a, b) => ipcRenderer.invoke(CHANNELS.continuity, a, b),
+  pickOutputFolder: () => ipcRenderer.invoke(CHANNELS.pickOutputFolder),
   preview: (id, path) => ipcRenderer.invoke(CHANNELS.preview, id, path),
   cancel: (id) => ipcRenderer.send(CHANNELS.cancel, id),
   onProgress(listener) {

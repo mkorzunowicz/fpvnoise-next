@@ -141,6 +141,16 @@ function registerIpc(): void {
     return videos;
   });
 
+  handle(CHANNELS.pickOutputFolder, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const options = { properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[], title: "Save flights to" };
+    const picked = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
+    const dir = picked.canceled ? undefined : picked.filePaths[0];
+    if (!dir) return null;
+    await grant([dir]); // saving there is allowed from now on
+    return dir.replaceAll("\\", "/");
+  });
+
   handle(CHANNELS.stat, async (_e, p) => {
     let allowed: string;
     try {

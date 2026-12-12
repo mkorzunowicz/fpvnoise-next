@@ -2,7 +2,8 @@ import { useLibrary, useStore } from "../useLibrary.js";
 
 export type View = "editor" | "batch";
 
-export function TopBar({ view, onView }: { view: View; onView: (v: View) => void }) {
+export function TopBar(props: { view: View; onView: (v: View) => void; settings: boolean; onSettings: (open: boolean) => void }) {
+  const { view, onView } = props;
   const store = useStore();
   const library = useLibrary();
   const index = library.videos.findIndex((v) => v.path === library.selected);
@@ -38,6 +39,7 @@ export function TopBar({ view, onView }: { view: View; onView: (v: View) => void
         <button type="button" aria-pressed={view === "editor"} onClick={() => onView("editor")}>Editor</button>
         <button type="button" aria-pressed={view === "batch"} onClick={() => onView("batch")}>Batch</button>
       </div>
+      <button type="button" aria-pressed={props.settings} onClick={() => props.onSettings(!props.settings)}>⚙ Settings</button>
       <span className="muted" title="detectorVersion (CLS-11)">Detector {library.detectorVersion}</span>
     </header>
   );

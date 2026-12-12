@@ -4,6 +4,7 @@ import { clock } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { entriesOf } from "./FlightsPanel.js";
 import { Thumb } from "./Thumb.js";
+import { SettingsPanel } from "./SettingsPanel.js";
 import { WorkPanel } from "./WorkPanel.js";
 
 const STATE: Record<VideoView["state"], [string, string]> = {
@@ -16,7 +17,7 @@ const STATE: Record<VideoView["state"], [string, string]> = {
 };
 
 /** Option C: the whole library as a table, for scanning and saving a full SD card. */
-export function BatchView({ onEdit }: { onEdit: () => void }) {
+export function BatchView({ onEdit, settings }: { onEdit: () => void; settings: boolean }) {
   const store = useStore();
   const library = useLibrary();
   const idle = library.work.kind === "idle";
@@ -72,7 +73,10 @@ export function BatchView({ onEdit }: { onEdit: () => void }) {
           </tbody>
         </table>
       </div>
-      <aside className="side"><WorkPanel /></aside>
+      <aside className="side">
+        {settings ? <SettingsPanel /> : null}
+        <WorkPanel />
+      </aside>
     </div>
   );
 }

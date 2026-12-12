@@ -87,3 +87,22 @@ tbody tr { cursor: default; }
 .minitl { width: 200px; height: 12px; border-radius: 2px; background: var(--cutbg); position: relative; overflow: hidden; }
 .minitl i { position: absolute; top: 0; bottom: 0; background: var(--kept); }
 .unplayable .prog { margin: 10px 0 6px; }
+
+/* settings in the side panel (APP-08) */
+.settings { display: flex; flex-direction: column; gap: 14px; font-size: 12.5px; }
+.settings .group { display: flex; flex-direction: column; gap: 8px; }
+.settings .field { display: flex; align-items: center; gap: 6px; }
+.settings .lab { flex: 1; min-width: 0; }
+.settings .lab small { display: block; color: var(--muted); font-size: 11.5px; }
+.settings .lab small.err { color: var(--cut); }
+.settings .path { overflow-wrap: anywhere; }
+.settings input { font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.settings input[aria-invalid="true"] { border-color: var(--cut); }
+.settings .num { width: 58px; text-align: right; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.settings .wide { flex: 1; min-width: 0; }
+.settings .unit { color: var(--muted); width: 8px; }
+.settings .check { align-items: flex-start; }
+.settings .check input { margin-top: 2px; }
+.settings .hint { margin: 0; font-size: 11.5px; color: var(--muted); }
+.settings .hint.err { color: var(--cut); }
+.settings .segmented button { padding: 3px 9px; }
