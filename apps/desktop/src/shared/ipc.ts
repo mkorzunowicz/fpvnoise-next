@@ -15,6 +15,7 @@ export const CHANNELS = {
   scan: "engine:scan",
   save: "engine:save",
   thumbnail: "engine:thumbnail",
+  continuity: "engine:continuity",
   cancel: "engine:cancel",
   progress: "engine:progress",
 } as const;
@@ -49,6 +50,8 @@ export interface DesktopApi {
   scan(id: string, path: string, request: ScanRequest): Promise<EngineScanResult>;
   save(id: string, file: OutputFile, overwrite: boolean): Promise<SaveResult>;
   thumbnail(path: string, atMs: number): Promise<RgbFrame>;
+  /** LNK-04: how alike the last frame of `a` and the first of `b` are. */
+  continuity(a: string, b: string): Promise<number>;
   cancel(id: string): void;
   onProgress(listener: (id: string, progress: WorkProgress) => void): () => void;
   videoUrl(path: string): string;
@@ -61,6 +64,7 @@ export type WorkerRequest =
   | { id: string; op: "scan"; path: string; request: ScanRequest }
   | { id: string; op: "save"; file: OutputFile; overwrite: boolean }
   | { id: string; op: "thumbnail"; path: string; atMs: number }
+  | { id: string; op: "continuity"; a: string; b: string }
   | { id: string; op: "cancel"; target: string };
 
 export type WorkerReply =

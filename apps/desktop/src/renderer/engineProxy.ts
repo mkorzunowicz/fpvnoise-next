@@ -31,6 +31,7 @@ export function engineProxy(api: DesktopApi, info: AppInfo): Engine {
     detectorVersion: info.detectorVersion,
     probe: (uri) => api.probe(uri),
     thumbnail: (uri, atMs) => api.thumbnail(uri, atMs),
+    continuity: (a, b) => api.continuity(a, b),
     scan: (uri, o) =>
       work(uri, o.signal, (p) => p.kind === "scan" && o.onProgress?.(p.progress), (id) =>
         api.scan(id, uri, { stepMs: o.stepMs, postProcess: o.postProcess }),

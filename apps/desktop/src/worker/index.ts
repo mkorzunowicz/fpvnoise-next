@@ -53,6 +53,8 @@ async function handle(req: WorkerRequest): Promise<unknown> {
       return engine.probe(req.path);
     case "thumbnail":
       return engine.thumbnail(req.path, req.atMs);
+    case "continuity":
+      return engine.continuity(req.a, req.b);
     case "scan": {
       const controller = new AbortController();
       running.set(req.id, controller);

@@ -21,6 +21,9 @@ type Script = Record<string, { durationMs: number; kept?: [number, number][]; pr
 interface FakeEngine extends Engine {
   scanned: string[];
   saved: OutputFile[];
+  /** "A>B" pairs asked about, and the similarity to answer (0.9 when not set). */
+  compared: string[];
+  similarity: Record<string, number>;
   /** Holds every scan until released, to look at the store mid-scan. */
   hold(): () => void;
 }
@@ -31,6 +34,8 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
     detectorVersion: version,
     scanned: [],
     saved: [],
+    compared: [],
+    similarity: {},
     hold() {
       let release = (): void => {};
       gate = new Promise((r) => (release = r));
@@ -66,6 +71,10 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
     },
     async thumbnail() {
       return { timeMs: 0, width: 1, height: 1, data: new Uint8Array(3) };
+    },
+    async continuity(a, b) {
+      engine.compared.push(`${a}>${b}`);
+      return engine.similarity[`${a}>${b}`] ?? 0.9;
     },
   };
   return engine;
@@ -240,5 +249,65 @@ describe("library store (ADR 0006)", () => {
     await settle();
     const reopened = await openLibraryStore(deps(fakeEngine(DVR), d.writes.at(-1)));
     expect(reopened.getSnapshot().settings).toMatchObject({ stepMs: 2_000, postProcess: { padBeforeMs: 500 } });
+  });
+});
+
+/** A flight that runs off the end of ORQA0009 and on from the start of ORQA0010. */
+const SPLIT: Script = {
+  "D:/dvr/ORQA0009.MP4": { durationMs: 300_000, kept: [[20_000, 300_000]] },
+  "D:/dvr/ORQA0010.MP4": { durationMs: 120_000, kept: [[0, 90_000]] },
+};
+const [NINE, TEN] = ["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"] as const;
+const nextOf = (store: LibraryStore, path: string): string | undefined => store.getSnapshot().videos.find((v) => v.path === path)?.next;
+
+describe("auto-linking (05-linking)", () => {
+  it("LNK-10: links a split flight once both videos are scanned, whichever is scanned last", async () => {
+    const engine = fakeEngine(SPLIT);
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos([NINE, TEN]);
+
+    await store.scan([NINE]);
+    expect(nextOf(store, NINE)).toBeUndefined(); // LNK-03 needs ORQA0010 scanned too
+
+    await store.scan([TEN]);
+    expect(engine.compared).toEqual([`${NINE}>${TEN}`]);
+    expect(nextOf(store, NINE)).toBe(TEN);
+  });
+
+  it("LNK-04: does not link when the frames either side of the seam differ", async () => {
+    const engine = fakeEngine(SPLIT);
+    engine.similarity[`${NINE}>${TEN}`] = 0.3;
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos([NINE, TEN]);
+    await store.scan("all");
+    expect(nextOf(store, NINE)).toBeUndefined();
+  });
+
+  it("LNK-10: auto-linking can be turned off, and the setting persists", async () => {
+    const engine = fakeEngine(SPLIT);
+    const d = deps(engine);
+    const store = await openLibraryStore(d);
+    expect(store.getSnapshot().settings.autoLink).toBe(true);
+    store.updateSettings({ autoLink: false });
+    await store.addVideos([NINE, TEN]);
+    await store.scan("all");
+    expect(nextOf(store, NINE)).toBeUndefined();
+    expect(engine.compared).toEqual([]);
+
+    await settle();
+    const reopened = await openLibraryStore(deps(fakeEngine(SPLIT), d.writes.at(-1)));
+    expect(reopened.getSnapshot().settings.autoLink).toBe(false);
+  });
+
+  it("a failed comparison leaves the videos unlinked and the scan intact", async () => {
+    const engine = fakeEngine(SPLIT);
+    engine.continuity = async () => {
+      throw new Error("no frame at 0 ms");
+    };
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos([NINE, TEN]);
+    await store.scan("all");
+    expect(nextOf(store, NINE)).toBeUndefined();
+    expect(store.getSnapshot().videos.map((v) => v.state)).toEqual(["scanned", "scanned"]);
   });
 });

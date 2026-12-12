@@ -6,9 +6,11 @@
  */
 import {
   DEFAULT_POST_PROCESS,
+  LINK_SIMILARITY,
   naturalCompare,
   parseLibraryFile,
   planOutput,
+  proposeLinks,
   samePath,
   type CancelSignal,
   type Engine,
@@ -42,11 +44,13 @@ export interface StoreDeps {
 export interface Settings {
   stepMs: number;
   postProcess: PostProcessSettings;
+  /** LNK-10: link split flights after each scan. */
+  autoLink: boolean;
   /** OUT-03: instead of `split/` next to each video. */
   outputDir?: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { stepMs: 5_000, postProcess: DEFAULT_POST_PROCESS };
+export const DEFAULT_SETTINGS: Settings = { stepMs: 5_000, postProcess: DEFAULT_POST_PROCESS, autoLink: true };
 
 export interface VideoView {
   path: string;
@@ -156,6 +160,7 @@ function parseSettings(value: unknown): Settings {
       padBeforeMs: num(pp["padBeforeMs"], d.padBeforeMs),
       padAfterMs: num(pp["padAfterMs"], d.padAfterMs),
     },
+    autoLink: typeof o["autoLink"] === "boolean" ? o["autoLink"] : DEFAULT_SETTINGS.autoLink,
     ...(typeof o["outputDir"] === "string" && o["outputDir"] ? { outputDir: o["outputDir"] } : {}),
   };
 }
@@ -265,6 +270,31 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
 
   const selectedItem = (): Item | undefined => (selected === null ? undefined : find(selected));
 
+  // LNK-10: after a scan, link the video to a scanned neighbour when the flight runs through the
+  // seam (LNK-01 to LNK-03) and the frames either side of it agree (LNK-04)
+  const autoLink = async (path: string, signal: CancelSignal): Promise<void> => {
+    if (!settings.autoLink) return;
+    const proposals = proposeLinks(items.map((i) => i.entry), path, {
+      bridgeGapMs: settings.postProcess.bridgeGapMs,
+      caseInsensitive: deps.caseInsensitivePaths,
+    });
+    for (const { from, to } of proposals) {
+      if (signal.aborted) return;
+      let similarity: number;
+      try {
+        similarity = await engine.continuity(from, to, signal);
+      } catch {
+        continue; // no evidence, no link; the scan itself stands
+      }
+      const a = find(from);
+      const b = find(to);
+      // re-checked: the library may have changed while the frames were read
+      if (similarity < LINK_SIMILARITY || !a || !b || a.entry.next !== undefined) continue;
+      if (items.some((i) => i.entry.next !== undefined && same(i.entry.next, to))) continue;
+      a.entry.next = b.entry.path;
+    }
+  };
+
   return {
     getSnapshot() {
       if (!snapshot) {
@@ -361,6 +391,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
             item.changedOnDisk = false;
             item.undo = [];
             item.redo = [];
+            await autoLink(path, source.signal);
           } catch (e) {
             // DET-07: a cancelled scan keeps the previous timeline; other failures stay on the video (DET-10)
             if (!source.signal.aborted) item.entry.error = message(e);

@@ -165,6 +165,8 @@ function registerIpc(): void {
   });
 
   handle(CHANNELS.probe, (_e, p) => ask({ id: randomUUID(), op: "probe", path: guard.check(p) }));
+  handle(CHANNELS.continuity, (_e, a, b) => ask({ id: randomUUID(), op: "continuity", a: guard.check(a), b: guard.check(b) }));
+
   handle(CHANNELS.thumbnail, (_e, p, atMs) =>
     ask({ id: randomUUID(), op: "thumbnail", path: guard.check(p), atMs: typeof atMs === "number" && atMs >= 0 ? Math.round(atMs) : 3_000 }),
   );

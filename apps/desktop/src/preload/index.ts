@@ -15,6 +15,7 @@ const api: DesktopApi = {
   scan: (id, path, request) => ipcRenderer.invoke(CHANNELS.scan, id, path, request),
   save: (id, file, overwrite) => ipcRenderer.invoke(CHANNELS.save, id, file, overwrite),
   thumbnail: (path, atMs) => ipcRenderer.invoke(CHANNELS.thumbnail, path, atMs),
+  continuity: (a, b) => ipcRenderer.invoke(CHANNELS.continuity, a, b),
   cancel: (id) => ipcRenderer.send(CHANNELS.cancel, id),
   onProgress(listener) {
     const wrapped = (_: IpcRendererEvent, id: string, progress: WorkProgress): void => listener(id, progress);
