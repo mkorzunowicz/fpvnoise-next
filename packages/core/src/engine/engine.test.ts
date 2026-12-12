@@ -43,6 +43,8 @@ describe("createEngine (ADR 0006)", () => {
       ],
       scan: { detectorVersion: "stage1-0+stage2-0", stepMs: 5_000, finishedAt: "2026-12-10T12:00:00.000Z" },
       edited: false,
+      // DET-04: kept with the timeline, so new settings apply without a scan, after a restart too
+      raw: [{ startMs: 0, endMs: 100_000 }, { startMs: 130_000, endMs: FIVE_MINUTES }],
     });
     expect(result.media.durationMs).toBe(FIVE_MINUTES);
     expect(result.verdicts.length).toBeGreaterThan(FIVE_MINUTES / 5_000);

@@ -34,5 +34,13 @@ describe("library", () => {
       expect(() => parseLibraryFile({ ...valid, version: 2 })).toThrow(/version 2/);
       expect(() => parseLibraryFile({ ...valid, entries: [{ path: 3 }] })).toThrow(/entries\[0\]\.path/);
     });
+
+    it("DET-04: reads a timeline's raw boundaries, and refuses malformed ones", () => {
+      const timeline = { durationMs: 60_000, segments: [{ startMs: 0, endMs: 50_000, origin: "detected" }], edited: false };
+      const withRaw = (raw: unknown): unknown => ({ ...valid, entries: [{ ...valid.entries[0], timeline: { ...timeline, raw } }] });
+      expect(parseLibraryFile(withRaw([{ startMs: 0, endMs: 49_000 }])).entries[0]?.timeline?.raw).toEqual([{ startMs: 0, endMs: 49_000 }]);
+      expect(() => parseLibraryFile(withRaw([{ startMs: "0" }]))).toThrow(/timeline\.raw\[0\]/);
+      expect(() => parseLibraryFile(withRaw("all"))).toThrow(/timeline\.raw/);
+    });
   });
 });

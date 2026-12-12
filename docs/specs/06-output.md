@@ -26,7 +26,8 @@ it without touching any files.
   folder.
 - **OUT-04** Default name: `<first source name>_<n>.<ext>`, with `n` counting flights from 1 in
   each source video's order. A flight that spans videos takes the name of the video where it
-  starts. The pattern SHOULD be configurable.
+  starts. The pattern is configurable: `{name}` is the first source's name, `{n}` the flight
+  number. A pattern without `{n}`, or with path characters, is refused (OUT-02).
 - **OUT-05** Existing files are never overwritten silently. The default is to skip with a warning;
   "overwrite" is an explicit option.
 

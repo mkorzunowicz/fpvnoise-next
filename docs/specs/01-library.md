@@ -53,7 +53,9 @@ detected timeline), *missing* (the file is gone), *error*.
       "timeline": {
         "segments": [ { "startMs": 0, "endMs": 182300, "origin": "detected" } ],
         "scan": { "detectorVersion": "1.0.0", "stepMs": 5000, "finishedAt": "2026-12-09T10:00:00Z" },
-        "edited": false
+        "edited": false,
+        // optional: kept ranges before post-processing, so new settings apply without a scan (DET-04)
+        "raw": [ { "startMs": 400, "endMs": 182300 } ]
       },
       "next": "D:/dvr/ORQA0723.MP4"
     }

@@ -71,7 +71,7 @@ export function createEngine(
       const scan = { detectorVersion: detector.version, stepMs: o.stepMs, finishedAt: now() };
       return {
         media: result.media,
-        timeline: toTimeline(result.segments, result.media.durationMs, o.postProcess, scan),
+        timeline: { ...toTimeline(result.segments, result.media.durationMs, o.postProcess, scan), raw: result.segments },
         raw: result.segments,
         verdicts: result.verdicts,
       };

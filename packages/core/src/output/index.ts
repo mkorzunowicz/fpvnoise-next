@@ -7,6 +7,8 @@ import type { LibraryEntry, OutputFile, OutputPart } from "../model.js";
 export interface PlanOptions {
   /** OUT-03: every file goes here instead of `split/` next to its first source. Forward slashes. */
   outputDir?: string;
+  /** OUT-04: file name without extension; {name} is the first source's name, {n} the flight number. */
+  namePattern?: string;
   /** Plan only the flights with a part from one of these videos. */
   only?: readonly string[];
 }
@@ -55,7 +57,20 @@ function checkLinks(byPath: ReadonlyMap<string, LibraryEntry>): string | null {
   return null;
 }
 
+export const DEFAULT_NAME_PATTERN = "{name}_{n}";
+
+/** Why a name pattern cannot be used, or null. It must number the flights and stay a plain file name. */
+export function checkNamePattern(pattern: string): string | null {
+  if (pattern.trim() === "") return "the file name pattern is empty";
+  if (!pattern.includes("{n}")) return "the file name pattern needs {n}, or flights from one video would share a name";
+  if (/[/\\:*?"<>|]/.test(pattern) || pattern.includes("..")) return "the file name pattern cannot hold / \\ : * ? \" < > | or ..";
+  return null;
+}
+
 export function planOutput(library: readonly LibraryEntry[], options: PlanOptions = {}): OutputPlan {
+  const pattern = options.namePattern ?? DEFAULT_NAME_PATTERN;
+  const badPattern = checkNamePattern(pattern);
+  if (badPattern) return { ok: false, reason: badPattern };
   const byPath = new Map(library.map((e) => [e.path, e]));
   const problem = checkLinks(byPath);
   if (problem) return { ok: false, reason: problem };
@@ -87,7 +102,8 @@ export function planOutput(library: readonly LibraryEntry[], options: PlanOption
       }
       n += 1;
       if (only && !parts.some((p) => only.has(p.source))) return;
-      files.push({ path: `${options.outputDir ?? `${dir}/split`}/${stem}_${n}${ext}`, parts });
+      const name = pattern.replaceAll("{name}", stem).replaceAll("{n}", String(n));
+      files.push({ path: `${options.outputDir ?? `${dir}/split`}/${name}${ext}`, parts });
     });
   }
   return { ok: true, files };

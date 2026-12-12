@@ -47,6 +47,8 @@ export interface Timeline {
   scan?: ScanInfo;
   /** True once the user changed a detected timeline. TL-03. */
   edited: boolean;
+  /** Kept ranges as the scan found them, before post-processing: new settings re-apply without a scan (DET-04). */
+  raw?: { startMs: number; endMs: number }[];
 }
 
 export type EntryState = "not-scanned" | "scanning" | "scanned" | "edited" | "missing" | "error";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryEntry, MediaInfo, Segment } from "../model.js";
-import { planOutput } from "./index.js";
+import { checkNamePattern, planOutput } from "./index.js";
 
 const media = (durationMs: number, over: Partial<MediaInfo> = {}): MediaInfo => ({
   durationMs, frameDurationMs: 40, width: 1280, height: 960, fps: 25, codec: "h264", container: "mp4", ...over,
@@ -93,5 +93,27 @@ describe("planOutput (OUT-01)", () => {
       ]);
       expect(plan).toMatchObject({ ok: false, reason: expect.stringMatching(/cycle/) });
     });
+  });
+});
+
+describe("output name pattern (OUT-04)", () => {
+  const one = [entry("D:/dvr/ORQA0237.MP4", 312_000, [seg(0, 100_000), seg(200_000, 300_000)])];
+  const names = (pattern: string): string[] | string => {
+    const plan = planOutput(one, { namePattern: pattern });
+    return plan.ok ? plan.files.map((f) => f.path) : plan.reason;
+  };
+
+  it("OUT-04: fills {name} with the video's name and {n} with the flight number", () => {
+    expect(names("{name}_{n}")).toEqual(["D:/dvr/split/ORQA0237_1.MP4", "D:/dvr/split/ORQA0237_2.MP4"]);
+    expect(names("flight {n} of {name}")).toEqual(["D:/dvr/split/flight 1 of ORQA0237.MP4", "D:/dvr/split/flight 2 of ORQA0237.MP4"]);
+  });
+
+  it("OUT-02: refuses a pattern without {n}, which would give two flights one name, and writes nothing", () => {
+    expect(names("{name}")).toMatch(/\{n\}/);
+  });
+
+  it("refuses path characters, so a pattern cannot write outside the output folder", () => {
+    for (const bad of ["../{name}_{n}", "a/{n}", "a\\{n}", "{n}:x", "", "  "]) expect(checkNamePattern(bad)).not.toBeNull();
+    expect(checkNamePattern("{name}_{n}")).toBeNull();
   });
 });

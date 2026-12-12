@@ -38,7 +38,8 @@ samples:  C     C     C     N     N     C     C
 
 - **DET-04** `bridgeGapMs` is applied before `minSegmentMs`, then padding. All three are
   post-processing on the raw boundaries, so changing them does not require a new scan.
-  Keep the raw boundaries (`rawSegments`) in memory to allow that.
+  The raw boundaries are kept with the timeline (`timeline.raw`, LIB-12), so this also works after
+  a restart. Timelines the user edited keep their edits.
 - **DET-05** Default values are a starting point. Phase 2 tunes them against the labelled
   dataset ([09](09-dataset.md)).
 

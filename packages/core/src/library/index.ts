@@ -78,6 +78,16 @@ function parseEntry(value: unknown, i: number): LibraryEntry {
         throw invalid(`${at}.timeline.segments[${k}]`, "must have startMs and endMs");
       }
     }
+    const raw = t["raw"];
+    if (raw !== undefined) {
+      if (!Array.isArray(raw)) throw invalid(`${at}.timeline.raw`, "must be an array");
+      for (const [k, r] of raw.entries()) {
+        const range = r as Record<string, unknown> | null;
+        if (typeof range !== "object" || range === null || typeof range["startMs"] !== "number" || typeof range["endMs"] !== "number") {
+          throw invalid(`${at}.timeline.raw[${k}]`, "must have startMs and endMs");
+        }
+      }
+    }
   }
   // the shape is checked field by field above; media and error are informational
   return o as unknown as LibraryEntry;
