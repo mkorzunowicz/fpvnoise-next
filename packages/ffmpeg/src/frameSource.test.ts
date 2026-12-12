@@ -64,6 +64,21 @@ describe("FFmpeg frame source", () => {
     expect(frames[1]?.data).toEqual(truth[12]);
   });
 
+  it("DET-02: returns the first frame at or after a time in a 30 fps MJPEG AVI too", async () => {
+    // AVI's timebase is one frame, and FFmpeg rounds a seek to the nearest tick: 983 ms is frame
+    // 29.49, so it starts at frame 29 (966.7 ms), before the time asked for
+    const avi = path.join(dir, "PICT0047.AVI");
+    const made = spawnSync(tools.ffmpeg, [
+      "-v", "error", "-y", "-f", "lavfi", "-i", `nullsrc=s=${W}x${H}:r=30:d=2,geq=lum='N*8':cb=128:cr=128`,
+      "-c:v", "mjpeg", "-q:v", "2", avi,
+    ]);
+    if (made.status !== 0) throw new Error(`could not make ${avi}: ${made.stderr}`);
+
+    const frames = await createFrameSource(tools).frames(avi, { timeMs: 983, height: H, count: 2 });
+
+    expect(frames.map((f) => f.timeMs)).toEqual([1_000, 1_033]);
+  });
+
   it("CLS-01: scales to the requested height, keeping the aspect ratio", async () => {
     const [frame] = await createFrameSource(tools).frames(fixture, { timeMs: 0, height: 24, count: 1 });
 

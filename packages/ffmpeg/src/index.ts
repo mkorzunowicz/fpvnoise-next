@@ -98,7 +98,8 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         [
           "-hide_banner", "-nostdin", "-loglevel", "info",
           "-copyts", "-ss", seconds(request.timeMs + startMs), "-i", uri,
-          "-frames:v", String(request.count),
+          // one more than asked: a seek can land a frame early (below), and that frame is dropped
+          "-frames:v", String(request.count + 1),
           "-vf", `scale=-2:${request.height}:flags=area,showinfo`,
           "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
         ],
@@ -121,8 +122,11 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         frames.push({ ...info, data: new Uint8Array(stdout.subarray(offset, offset + bytes)) });
         offset += bytes;
       }
-      if (frames.length === 0) throw new FfmpegError(`no frame at ${request.timeMs} ms in ${uri}`);
-      return frames;
+      // DET-02: the first frame at or after the time. FFmpeg rounds a seek to the stream's timebase,
+      // which in AVI is one frame, so it can start on the frame before (983 ms gives 966.7 ms at 30 fps)
+      const wanted = frames.filter((f) => f.timeMs >= request.timeMs).slice(0, request.count);
+      if (wanted.length === 0) throw new FfmpegError(`no frame at ${request.timeMs} ms in ${uri}`);
+      return wanted;
     },
 
     keyframes: async (uri, fromMs, toMs, signal) => {
