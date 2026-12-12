@@ -10,12 +10,12 @@ interface Segment  { startMs: number; endMs: number; origin: "detected" | "manua
 interface Timeline { durationMs: number; segments: Segment[] }
 ```
 
-- **TL-01** Segments are half-open ranges `[startMs, endMs)`, sorted by `startMs`, never
+- **TL-01** `done` Segments are half-open ranges `[startMs, endMs)`, sorted by `startMs`, never
   overlapping, and within `[0, durationMs]`. Every operation in the core keeps these rules and is
   unit-tested for them. (v1 stored `Start`, `Duration` and `End` separately and they could drift
   apart.)
-- **TL-02** `endMs - startMs` is at least one frame.
-- **TL-03** Editing a detected segment changes its `origin` to `manual` and marks the entry
+- **TL-02** `done` `endMs - startMs` is at least one frame.
+- **TL-03** `done` Editing a detected segment changes its `origin` to `manual` and marks the entry
   *edited* (LIB-14).
 
 ## Editing operations
@@ -31,15 +31,15 @@ These are core functions. The UI only maps gestures to them.
 | Merge with next | Joins two neighbouring segments | new |
 | Snap | Moves a boundary to the nearest frame start | new, automatic while dragging |
 
-- **TL-04** All edits are undoable (undo/redo within the session).
-- **TL-05** While dragging a boundary, the player seeks to that time so the user sees the frame
+- **TL-04** `done` All edits are undoable (undo/redo within the session).
+- **TL-05** `done` While dragging a boundary, the player seeks to that time so the user sees the frame
   they are cutting at (v1 did this).
-- **TL-06** Editing works whether or not the video was scanned. A user can build a timeline by
+- **TL-06** `done` Editing works whether or not the video was scanned. A user can build a timeline by
   hand (v1 allowed this).
 
 ## Display
 
-- **TL-07** The timeline shows kept segments, noise as the gaps between them, the playhead, and
+- **TL-07** `partial: no link marker on the timeline` The timeline shows kept segments, noise as the gaps between them, the playhead, and
   a marker when the video links to the next one (and from the previous one).
-- **TL-08** It SHOULD show `pNoise` from the scan as a thin heat strip under the segments, so the
+- **TL-08** `done` It SHOULD show `pNoise` from the scan as a thin heat strip under the segments, so the
   user can see where detection was unsure.

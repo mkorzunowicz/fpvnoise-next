@@ -21,12 +21,12 @@ The player is **not** a port. Playback is UI, and each app uses its platform's p
 | `Cutter` | `ffmpeg -c copy` (concat demuxer for multi-part files) | ffmpeg.wasm `-c copy`; save with the File System Access API or a download | `AVMutableComposition` + `AVAssetExportSession` passthrough | Media3 `Transformer` (trim optimisation) or `MediaExtractor` + `MediaMuxer` |
 | Formats | Everything FFmpeg reads | MP4/MOV fast; AVI/TS slower via wasm | MP4/MOV only | MP4 (and what MediaExtractor reads) |
 
-- **PA-01** Every adapter MUST pass the shared adapter test suite: probe accuracy, frame at an
+- **PA-01** `partial: FFmpeg adapter tested on Windows only, no CI` Every adapter MUST pass the shared adapter test suite: probe accuracy, frame at an
   exact time (checked against fixture videos with a visible frame counter), keyframe reporting,
   cut accuracy, and the classifier golden fixtures (CLS-12).
-- **PA-02** Adapters own and release native resources (decoders, frame buffers). A long batch MUST
+- **PA-02** `done` Adapters own and release native resources (decoders, frame buffers). A long batch MUST
   run with flat memory use.
-- **PA-03** On desktop, FFmpeg is a bundled LGPL build run as a separate process, never linked into
+- **PA-03** `partial: separate process; not yet bundled in an installer` On desktop, FFmpeg is a bundled LGPL build run as a separate process, never linked into
   the app. See [ADR 0004](../adr/0004-license-mit-with-lgpl-ffmpeg.md).
 
 ## Notes per platform

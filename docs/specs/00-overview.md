@@ -45,6 +45,10 @@ screen). Pilots end up with hours of footage where a large share is noise:
 Requirements use **MUST / SHOULD / MAY**. Each has an ID so tests, issues and commits can refer to
 it (for example `DET-04`).
 
+After the ID, a mark says how far it is built: `done`, `partial: <what is missing>` or `todo`
+(a `#N` names the GitHub issue that tracks it). Update the mark in the commit that changes it.
+On 2026-12-13: 76 done, 11 partial, 17 todo.
+
 ## Glossary
 
 Terms (video, noise, blank, breakup, segment, timeline, link, flight, scan, …) are defined in
