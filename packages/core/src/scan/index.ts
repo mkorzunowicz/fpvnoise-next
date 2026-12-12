@@ -91,7 +91,9 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
       if (mid <= lo) return hi;
       const s = await sample(mid);
       if (s.timeMs >= hi) return hi;
-      if (s.kept === from.kept) lo = s.timeMs;
+      // the frame returned may start before `mid` (FFmpeg gives the frame on screen at a time): moving
+      // lo to at least `mid` keeps every step narrowing the range, so the search always ends
+      if (s.kept === from.kept) lo = Math.max(s.timeMs, mid);
       else hi = s.timeMs;
       onProgress?.({ phase: "refine", doneMs: lo, durationMs });
     }

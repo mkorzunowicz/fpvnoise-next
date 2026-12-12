@@ -92,6 +92,26 @@ describe("scanVideo", () => {
     expect(requested.at(-1)).toBe(19_966);
   });
 
+  it("DET-02: finishes, within a frame of the boundary, when the source returns the frame showing at a time", async () => {
+    // FFmpeg on 30 fps AVI returns the frame on screen at the requested time, which can start before it
+    const frameMs = 1000 / 30;
+    const video = fakeVideo({ durationMs: 20_000, frameMs, ranges: [{ startMs: 0, endMs: 5_000, label: "noise" }] });
+    let requests = 0;
+    const source = {
+      ...video.source,
+      frames: async (uri: string, request: FrameRequest) => {
+        requests += 1;
+        if (requests > 1_000) throw new Error("the scan does not finish");
+        const showing = Math.round(Math.floor(request.timeMs / frameMs + 1e-9) * frameMs);
+        return video.source.frames(uri, { ...request, timeMs: showing });
+      },
+    };
+
+    const result = await scanVideo("v.mp4", { source, classify: video.classify }, { stepMs: 5_000 });
+
+    expect(result.segments).toEqual([{ startMs: 5_000, endMs: 20_000 }]);
+  });
+
   it("returns every classified frame in time order, for the confidence strip", async () => {
     const video = fakeVideo({ durationMs: 20_000, ranges: [{ startMs: 8_000, endMs: 20_000, label: "noise" }] });
 
