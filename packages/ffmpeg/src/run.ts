@@ -12,7 +12,8 @@ export interface RunResult {
   stderr: string;
 }
 
-export function run(bin: string, args: string[], uri: string, signal?: CancelSignal): Promise<RunResult> {
+/** `onStdout` sees output as it comes (FFmpeg's -progress lines), besides the full result at the end. */
+export function run(bin: string, args: string[], uri: string, signal?: CancelSignal, onStdout?: (chunk: Buffer) => void): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new FfmpegError(`${path.basename(bin)} cancelled for ${uri}`));
@@ -26,7 +27,10 @@ export function run(bin: string, args: string[], uri: string, signal?: CancelSig
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     // read both pipes at once: a full stderr pipe would block FFmpeg forever
-    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stdout.on("data", (chunk: Buffer) => {
+      out.push(chunk);
+      onStdout?.(chunk);
+    });
     child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
     child.on("error", (e) => {
       signal?.removeEventListener("abort", onAbort);

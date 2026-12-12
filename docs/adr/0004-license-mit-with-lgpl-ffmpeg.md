@@ -15,8 +15,9 @@ license can be chosen freely. The goal is broad reuse, including by other apps.
 - FFmpeg is used only as a **separate program** (`ffmpeg`/`ffprobe` child processes), never linked
   into the app.
 - The bundled FFmpeg is an **LGPL build** (no `--enable-gpl`, so no x264/x265). Stream copy needs
-  no encoders at all, so nothing is lost. The preview copies (APP-02) need a video encoder; use an
-  LGPL one (for example `mpeg4` or the platform's hardware H.264 encoder).
+  no encoders at all, so nothing is lost. The preview copies (APP-02) need a video encoder; they use
+  VP9 (`libvpx`, BSD) in WebM, limited-range 4:2:0, which Chromium plays. `mpeg4`, suggested here
+  first, makes files Chromium cannot play.
 - Releases include FFmpeg's license text and a link to the exact source of the bundled build.
 - On the web, ffmpeg.wasm's default core includes GPL encoders. Use or build an LGPL core.
 - Third-party code and weights must be MIT, BSD, Apache-2.0 or similar. Pretrained model weights

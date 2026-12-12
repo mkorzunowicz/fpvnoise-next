@@ -8,6 +8,7 @@ import { FfmpegError, run, seconds } from "./run.js";
 
 export { FfmpegError } from "./run.js";
 export { createCutter } from "./cutter.js";
+export { createPreviewer, PREVIEW_HEIGHT, type Previewer, type PreviewOptions } from "./preview.js";
 
 export interface FfmpegTools {
   ffmpeg: string;
