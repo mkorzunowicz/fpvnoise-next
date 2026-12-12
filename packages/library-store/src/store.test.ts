@@ -72,7 +72,8 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
       engine.overwrites.push(o.overwrite);
       if (file.path.includes("_exists") && !o.overwrite) throw new Error(`${file.path} exists; not overwritten (OUT-05)`);
       engine.saved.push(file);
-      return { path: file.path, sizeBytes: 10, durationMs: 1 };
+      const durationMs = file.parts.reduce((sum, p) => sum + p.endMs - p.startMs, 0);
+      return { path: file.path, sizeBytes: durationMs, durationMs }; // one byte per ms
     },
     async thumbnail() {
       return { timeMs: 0, width: 1, height: 1, data: new Uint8Array(3) };
@@ -90,7 +91,7 @@ function deps(engine: Engine, saved: unknown = null, missing: string[] = []): St
   return {
     engine,
     caseInsensitivePaths: true,
-    files: { stat: async (p) => (missing.includes(p) ? null : { sizeBytes: 100, modifiedAt: "2026-12-01T00:00:00Z" }) },
+    files: { stat: async (p) => (missing.includes(p) ? null : { sizeBytes: 1_000_000, modifiedAt: "2026-12-01T00:00:00Z" }) },
     persist: { load: async () => saved, save: async (data) => void writes.push(data) },
     writes,
   };
@@ -207,6 +208,24 @@ describe("library store (ADR 0006)", () => {
     expect(store.getSnapshot().lastSave).toMatchObject({
       written: [{ path: "D:/dvr/split/ORQA0009_1.MP4" }, { path: "D:/dvr/split/ORQA0009_2.MP4" }],
       failed: [{ path: "D:/dvr/split/ORQA_exists_1.MP4", reason: expect.stringMatching(/exists/) }],
+    });
+  });
+
+  it("OUT-13: totals compare what was written with the sources it came from, each source once", async () => {
+    const engine = fakeEngine({ ...DVR, "D:/dvr/ORQA_exists.MP4": { durationMs: 10_000 } });
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4", "D:/dvr/ORQA_exists.MP4"]);
+    await store.scan("all");
+    store.link("D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4");
+
+    await store.save("all");
+    // ORQA0009 flight 1, then flight 2 joined with all of ORQA0010; ORQA_exists failed, so it is left out
+    expect(store.getSnapshot().lastSave?.totals).toEqual({
+      sources: 2,
+      sourceBytes: 2_000_000,
+      sourceMs: 372_000,
+      outputBytes: 328_800,
+      keptMs: 328_800,
     });
   });
 

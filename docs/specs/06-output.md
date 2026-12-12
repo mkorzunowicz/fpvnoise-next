@@ -49,7 +49,9 @@ it without touching any files.
 - **OUT-12** Output is cancellable between files and SHOULD be cancellable within a file. Cancelling
   leaves only completed files.
 - **OUT-13** The result of a batch is a report listing each output file with its parts, its size,
-  and the space saved compared to the sources.
+  and the space saved compared to the sources. Its totals give the noise time removed and the
+  space saved, each also as a share of the source videos the written files came from (each source
+  counted once; files that failed are left out).
 
 ## Optional: removing the originals
 

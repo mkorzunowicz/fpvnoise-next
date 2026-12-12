@@ -1,4 +1,23 @@
+import { formatBytes, formatSpan, type SaveTotals } from "@fpvnoise/library-store";
 import { useLibrary, useStore } from "../useLibrary.js";
+
+const percent = (part: number, whole: number): string => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%");
+
+/** OUT-13: noise cut and space saved, against the videos the saved flights came from. */
+function SaveSummary({ totals: t }: { totals: SaveTotals }) {
+  const removedMs = Math.max(0, t.sourceMs - t.keptMs);
+  const savedBytes = t.sourceBytes - t.outputBytes;
+  return (
+    <dl className="summary">
+      <dt>Noise removed</dt>
+      <dd>{formatSpan(removedMs)} <span className="muted">({percent(removedMs, t.sourceMs)} of {formatSpan(t.sourceMs)})</span></dd>
+      <dt>Flights</dt>
+      <dd>{formatBytes(t.outputBytes)} <span className="muted">from {formatBytes(t.sourceBytes)} in {t.sources} video{t.sources === 1 ? "" : "s"}</span></dd>
+      <dt>Space saved</dt>
+      <dd>{savedBytes >= 0 ? formatBytes(savedBytes) : "none"} <span className="muted">({percent(Math.max(0, savedBytes), t.sourceBytes)})</span></dd>
+    </dl>
+  );
+}
 
 const fileName = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 
@@ -25,6 +44,7 @@ export function WorkPanel() {
         <div className="report">
           {lastSave.planError ? <div className="err">Nothing saved: {lastSave.planError}</div> : null}
           {lastSave.written.length > 0 ? <div className="ok">Saved {lastSave.written.length} flight{lastSave.written.length === 1 ? "" : "s"}</div> : null}
+          {lastSave.totals ? <SaveSummary totals={lastSave.totals} /> : null}
           {lastSave.written.map((w) => <div className="small muted" key={w.path}>{w.path}</div>)}
           {lastSave.failed.map((f) => <div className="small err" key={f.path}>{fileName(f.path)}: {f.reason}</div>)}
         </div>

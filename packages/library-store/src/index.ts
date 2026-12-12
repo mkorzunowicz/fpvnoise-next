@@ -27,6 +27,7 @@ import {
 } from "@fpvnoise/core";
 
 export * from "./geometry.js";
+export * from "./format.js";
 
 export interface FileStat {
   sizeBytes: number;
@@ -87,6 +88,16 @@ export interface SaveReport {
   failed: { path: string; reason: string }[];
   /** OUT-02: the plan could not be made, so nothing was written. */
   planError?: string;
+  /** OUT-13: the written files against the source videos they came from, each source counted once. */
+  totals?: SaveTotals;
+}
+
+export interface SaveTotals {
+  sources: number;
+  sourceBytes: number;
+  sourceMs: number;
+  outputBytes: number;
+  keptMs: number;
 }
 
 export interface LibrarySnapshot {
@@ -494,6 +505,8 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
         return;
       }
       const report: SaveReport = { written: [], failed: [] };
+      const totals: SaveTotals = { sources: 0, sourceBytes: 0, sourceMs: 0, outputBytes: 0, keptMs: 0 };
+      const counted = new Set<Item>();
       const source = cancelSource();
       running = source;
       try {
@@ -502,7 +515,18 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
           work = { kind: "saving", current: file.path, done, total: plan.files.length };
           changed();
           try {
-            report.written.push(await engine.save(file, { overwrite: options.overwrite ?? settings.overwrite }, source.signal));
+            const result = await engine.save(file, { overwrite: options.overwrite ?? settings.overwrite }, source.signal);
+            report.written.push(result);
+            totals.outputBytes += result.sizeBytes;
+            totals.keptMs += result.durationMs;
+            for (const part of file.parts) {
+              const item = find(part.source);
+              if (!item || counted.has(item)) continue;
+              counted.add(item);
+              totals.sources++;
+              totals.sourceBytes += item.entry.sizeBytes;
+              totals.sourceMs += item.entry.media?.durationMs ?? item.entry.timeline?.durationMs ?? 0;
+            }
           } catch (e) {
             if (source.signal.aborted) break;
             report.failed.push({ path: file.path, reason: message(e) });
@@ -511,6 +535,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       } finally {
         running = null;
         work = { kind: "idle" };
+        if (totals.sources > 0) report.totals = totals;
         lastSave = report;
         changed();
       }
