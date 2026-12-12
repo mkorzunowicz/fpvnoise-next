@@ -113,5 +113,7 @@ only when the user explicitly asks.
 
 ## Reporting back
 Terse; name the files you changed with one reason each; quote the key line of an error and say what
-it means. Last thing in every reply: a **TL;DR of at most two sentences** (what happened, what is
-left).
+it means. A reply whose turn filed a lesson (`als propose` or `als plus`) ends with a **Lessons**
+block just above the TL;DR, so the user can act on it: one line per lesson (rule id, proposed or
++1, the cause), then a link to `.agent/reports/als-knowledge.html` after `npx als knowledge`. Last
+thing in every reply: a **TL;DR of at most two sentences** (what happened, what is left).
