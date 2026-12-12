@@ -298,6 +298,10 @@
         {
           "ts": 1797113865326,
           "note": "The APP-02 VP9 preview probed fine and FFmpeg decoded it, but Chromium failed mid-stream because it kept the MJPEG's full colour range; media.md should say to play output meant for the player in Chromium"
+        },
+        {
+          "ts": 1797115479886,
+          "note": "Second millisecond-rounding bug: keyframe times were Math.round'ed, so -ss landed 0.05 ms before the keyframe and FFmpeg cut from the previous one; media.md should say to round seek times toward the frame (keyframes up, last-frame requests down), never to the nearest"
         }
       ]
     },
