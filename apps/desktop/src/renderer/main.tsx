@@ -16,6 +16,7 @@ async function start(): Promise<void> {
     persist: { load: () => api.loadLibrary(), save: (data) => api.saveLibrary(data) },
     files: { stat: (path) => api.stat(path) },
     caseInsensitivePaths: info.platform !== "linux",
+    scanConcurrency: info.scanConcurrency,
   });
   const first = store.getSnapshot().videos[0];
   if (first) store.select(first.path);

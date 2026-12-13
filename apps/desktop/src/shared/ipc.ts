@@ -33,6 +33,8 @@ export interface AppInfo {
   platform: string;
   /** Things that do not work in this run, e.g. stage 2 missing (CLS-14). Shown to the user. */
   problems: string[];
+  /** DET-11: videos scanned at once on this machine. */
+  scanConcurrency: number;
 }
 
 export interface ScanRequest {

@@ -48,7 +48,7 @@ export function fakeVideo(script: FakeVideoScript): FakeVideo {
 
   const classified: number[] = [];
 
-  const source: FrameSource = {
+  const source = sourceWith({
     probe: async () => media,
     frames: async (_uri: string, request: FrameRequest) => {
       // Math.max also turns the -0 that Math.ceil gives for tiny negatives into 0
@@ -62,7 +62,7 @@ export function fakeVideo(script: FakeVideoScript): FakeVideo {
       return frames;
     },
     keyframes: async () => [],
-  };
+  });
 
   const classify = async (frames: RgbFrame[]): Promise<FrameVerdict> => {
     const frame = frames[0];
@@ -74,4 +74,19 @@ export function fakeVideo(script: FakeVideoScript): FakeVideo {
   };
 
   return { source, classify, classified };
+}
+
+/**
+ * A frame source whose `framesAt` asks `frames` once per request, in order: a test that wraps
+ * `frames` (to watch or change requests) sees batched requests too.
+ */
+export function sourceWith(source: Omit<FrameSource, "framesAt">): FrameSource {
+  return {
+    ...source,
+    framesAt: async (uri, requests, signal) => {
+      const all: RgbFrame[][] = [];
+      for (const request of requests) all.push(await source.frames(uri, request, signal));
+      return all;
+    },
+  };
 }

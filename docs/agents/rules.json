@@ -332,7 +332,8 @@
         {
           "ts": 1797115479886,
           "note": "Second millisecond-rounding bug: keyframe times were Math.round'ed, so -ss landed 0.05 ms before the keyframe and FFmpeg cut from the previous one; media.md should say to round seek times toward the frame (keyframes up, last-frame requests down), never to the nearest"
-        }
+        },
+        { "ts": 1797158396329, "category": "checks", "note": "Batched framesAt passed every constant-rate fixture but gave wrong pixels on real variable-rate DVR files (FFmpeg's default constant-rate output dropped and duplicated frames); my first comparison checked times only. media.md now says to keep -fps_mode passthrough and compare pixels against a reference decode; the adapter tests gained a VFR fixture." }
       ]
     },
     {

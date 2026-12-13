@@ -63,13 +63,17 @@ For short flights it means loss.
   and never re-scans *edited* entries without asking (LIB-14).
 - **DET-10** `done` One failing video MUST NOT stop a batch. Its entry is marked *error* with the reason,
   and the batch continues.
-- **DET-11** `todo` Batch scanning MAY run several videos in parallel. The default concurrency is 1 on
+- **DET-11** `done` Batch scanning MAY run several videos in parallel. The default concurrency is 1 on
   mobile and `min(4, cpuCount / 2)` on desktop.
 - **DET-12** `done` After a successful scan, link detection ([05](05-linking.md)) runs for the entry if
   auto-linking is on.
 
 ## Performance target
 
-- **DET-13** `todo: not measured` On a mid-range 2024 laptop, scanning a 5-minute 720×480 DVR file with default
+- **DET-13** `partial: measured on a 32-thread desktop, not a mid-range laptop` On a mid-range 2024
+  laptop, scanning a 5-minute 720×480 DVR file with default
   settings SHOULD take under 10 s with the desktop adapters. This is a target, not a gate: measure
-  it in phase 3 and adjust.
+  it in phase 3 and adjust. Measured 2026-12-13 with the FFmpeg adapter and the current detector: a
+  4.8-minute 640×480 H.264 file in 3.2 s, a 10-minute 720×480 H.264 file in 10.5 s, five files
+  (39 minutes) in 26.8 s one at a time and 20.2 s four at a time (59.7 s before the coarse pass was
+  batched).
