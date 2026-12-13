@@ -19,6 +19,8 @@ export interface Segment {
   startMs: number;
   endMs: number;
   origin: "detected" | "manual";
+  /** OUT-18: the flight starting here is left out of saving. Only on the segment where a flight starts. */
+  skip?: true;
 }
 
 /** Facts about a video file, from probing it. LIB-05. */
@@ -94,4 +96,6 @@ export interface OutputPart {
 export interface OutputFile {
   path: string;
   parts: OutputPart[];
+  /** OUT-18: left out of saving; only in a plan made with `includeSkipped`. */
+  skipped?: true;
 }

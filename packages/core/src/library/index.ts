@@ -77,6 +77,7 @@ function parseEntry(value: unknown, i: number): LibraryEntry {
       if (typeof seg !== "object" || seg === null || typeof seg["startMs"] !== "number" || typeof seg["endMs"] !== "number") {
         throw invalid(`${at}.timeline.segments[${k}]`, "must have startMs and endMs");
       }
+      if (seg["skip"] !== undefined && seg["skip"] !== true) throw invalid(`${at}.timeline.segments[${k}].skip`, "must be true when present (OUT-18)");
     }
     const raw = t["raw"];
     if (raw !== undefined) {

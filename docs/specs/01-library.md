@@ -63,6 +63,9 @@ detected timeline), *missing* (the file is gone), *error*.
 }
 ```
 
+A segment where a flight starts MAY carry `"skip": true`: the user left that flight out of saving
+(OUT-18).
+
 - **LIB-13** `done` If a file's size or modification time changes, its timeline MUST be marked stale.
   It is not deleted, but scanning again is offered.
 - **LIB-14** `done` Recording `detectorVersion` lets the app offer to re-scan after a better model ships,

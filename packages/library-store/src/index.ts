@@ -13,6 +13,7 @@ import {
   planOutput,
   proposeLinks,
   samePath,
+  setSkipped,
   toTimeline,
   VIDEO_CODECS,
   type EncodeOptions,
@@ -155,7 +156,9 @@ export interface LibraryStore {
   /** Plans and writes the flights touching `target` (OUT-01). Existing files are skipped unless `overwrite`, which defaults to the setting (OUT-05). */
   save(target: readonly string[] | "all", options?: { overwrite?: boolean }): Promise<void>;
   /** The files `save(target)` would write, named by the current settings: what a UI shows before saving. */
-  plan(target: readonly string[] | "all"): OutputPlan;
+  plan(target: readonly string[] | "all", options?: { includeSkipped?: boolean }): OutputPlan;
+  /** OUT-18: leaves the flight starting at `startMs` in `path` out of saving, or takes it back. No timeline edit. */
+  skipFlight(path: string, startMs: number, skip: boolean): void;
   updateSettings(change: Partial<Settings>): void;
 }
 
@@ -275,7 +278,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
     };
   };
 
-  const planFor = (target: readonly string[] | "all"): OutputPlan =>
+  const planFor = (target: readonly string[] | "all", o: { includeSkipped?: boolean } = {}): OutputPlan =>
     planOutput(
       items.map((i) => i.entry),
       {
@@ -283,6 +286,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
         namePattern: settings.namePattern,
         ...(settings.encode.enabled ? { extension: ".mp4" } : {}), // OUT-15: re-encoded files are MP4
         ...(target === "all" ? {} : { only: target.map((p) => find(p)?.entry.path ?? p) }),
+        ...(o.includeSkipped ? { includeSkipped: true } : {}),
       },
     );
 
@@ -540,6 +544,15 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
     },
 
     plan: planFor,
+
+    skipFlight(path, startMs, skip) {
+      const item = find(path);
+      const t = item?.entry.timeline;
+      const index = t ? t.segments.findIndex((s) => s.startMs === startMs) : -1;
+      if (!item || !t || index < 0) throw new Error(`${path} has no flight starting at ${startMs} ms`);
+      item.entry.timeline = setSkipped(t, index, skip);
+      changed({ persist: true });
+    },
 
     async save(target, options = {}) {
       busy();

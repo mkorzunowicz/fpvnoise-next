@@ -56,6 +56,8 @@ button.link { border-color: var(--kept); color: var(--kept); background: transpa
 .seg::before, .seg::after { content: ""; position: absolute; top: 7px; bottom: 7px; width: 4px; border-radius: 2px; background: var(--kept); }
 .seg::before { left: 2px; }
 .seg::after { right: 2px; }
+.seg.skipped { border-style: dashed; background: transparent; opacity: 0.55; }
+.minitl i.skipped { opacity: 0.35; }
 .ph { position: absolute; top: -18px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .dragtip { position: absolute; top: -22px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 1px 5px; border-radius: 3px; font-size: 11px; pointer-events: none; }
 .ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-top: 3px; }
@@ -63,6 +65,9 @@ button.link { border-color: var(--kept); color: var(--kept); background: transpa
 .side { width: 290px; flex: none; border-left: 1px solid var(--line); background: var(--panel); padding: 10px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .side h3 { font-size: 12px; margin: 0; color: var(--muted); font-weight: 600; }
 .flight { border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; display: flex; flex-direction: column; gap: 2px; }
+.flight.skipped { border-style: dashed; opacity: 0.6; }
+.flight .choose { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.flight .choose input { margin: 0; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
 .work { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
 .prog { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; }

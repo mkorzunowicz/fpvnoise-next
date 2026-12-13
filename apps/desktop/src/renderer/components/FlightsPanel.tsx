@@ -15,7 +15,9 @@ export function FlightsPanel({ video }: { video: VideoView | null }) {
   const idle = library.work.kind === "idle";
   const index = video ? library.videos.findIndex((v) => v.path === video.path) : -1;
   const successor = library.videos[index + 1];
-  const plan = video?.timeline ? store.plan([video.path]) : null;
+  // OUT-18: skipped flights are listed too, so they can be chosen again
+  const plan = video?.timeline ? store.plan([video.path], { includeSkipped: true }) : null;
+  const chosen = plan && plan.ok ? plan.files.filter((f) => !f.skipped).length : 0;
 
   return (
     <aside className="side">
@@ -30,8 +32,19 @@ export function FlightsPanel({ video }: { video: VideoView | null }) {
             <p className="muted">No flight found: the whole video is noise.</p>
           ) : (
             plan?.files.map((f, i) => (
-              <div className="flight" key={f.path}>
-                <div className="row"><b>Flight {i + 1}</b><span className="ok">{clock(lengthOf(f), false)}</span></div>
+              <div className={`flight${f.skipped ? " skipped" : ""}`} key={f.path}>
+                <div className="row">
+                  <label className="choose" title={f.skipped ? "Left out of saving: tick to save it" : "Untick to leave this flight out of saving"}>
+                    <input
+                      type="checkbox"
+                      checked={!f.skipped}
+                      disabled={!idle}
+                      onChange={(e) => store.skipFlight(f.parts[0]?.source ?? video.path, f.parts[0]?.startMs ?? 0, !e.target.checked)}
+                    />
+                    <b>Flight {i + 1}</b>
+                  </label>
+                  <span className={f.skipped ? "muted" : "ok"}>{f.skipped ? "left out" : clock(lengthOf(f), false)}</span>
+                </div>
                 {f.parts.map((p) => (
                   <div className="row muted mono" key={`${p.source}@${p.startMs}`}>
                     <span>{p.source === video.path ? "" : `${fileName(p.source)} `}{clock(p.startMs)}</span>
@@ -63,10 +76,10 @@ export function FlightsPanel({ video }: { video: VideoView | null }) {
           <button
             type="button"
             className="primary"
-            disabled={!idle || !plan || !plan.ok || plan.files.length === 0}
+            disabled={!idle || !plan || !plan.ok || chosen === 0}
             onClick={() => void store.save([video.path])}
           >
-            Save {plan && plan.ok ? plan.files.length : 0} flight{plan && plan.ok && plan.files.length === 1 ? "" : "s"}
+            Save {chosen} flight{chosen === 1 ? "" : "s"}
           </button>
         </>
       ) : (

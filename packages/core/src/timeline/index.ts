@@ -63,6 +63,14 @@ export function moveEnd(timeline: Timeline, index: number, toMs: number, frameMs
   return replaceAt(timeline, index, { ...segment, endMs, origin: "manual" });
 }
 
+/** OUT-18: leaves the flight starting at this segment out of saving, or takes it back. Not an edit of the timeline. */
+export function setSkipped(timeline: Timeline, index: number, skip: boolean): Timeline {
+  const { skip: _, ...segment } = segmentAt(timeline, index);
+  const segments = timeline.segments.slice();
+  segments[index] = skip ? { ...segment, skip: true } : segment;
+  return { ...timeline, segments };
+}
+
 /** Removes a segment. In the UI: dragging a handle past the minimum width and releasing. */
 export function deleteSegment(timeline: Timeline, index: number): Timeline {
   segmentAt(timeline, index);

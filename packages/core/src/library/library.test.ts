@@ -29,6 +29,16 @@ describe("library", () => {
       expect(parseLibraryFile(valid).entries[0]?.next).toBe("D:/dvr/B.MP4");
     });
 
+    it("OUT-18: reads a flight left out of saving, and refuses a skip that is not true", () => {
+      const withTimeline = (segment: object) => ({
+        ...valid,
+        entries: [{ path: "D:/dvr/A.MP4", sizeBytes: 10, modifiedAt: "", timeline: { durationMs: 10_000, edited: false, segments: [segment] } }],
+      });
+      const ok = withTimeline({ startMs: 0, endMs: 5_000, origin: "detected", skip: true });
+      expect(parseLibraryFile(ok).entries[0]?.timeline?.segments[0]?.skip).toBe(true);
+      expect(() => parseLibraryFile(withTimeline({ startMs: 0, endMs: 5_000, origin: "detected", skip: "yes" }))).toThrow(/skip/);
+    });
+
     it("refuses another format or a later version, saying which", () => {
       expect(() => parseLibraryFile({ ...valid, format: "m3u8" })).toThrow(/format/);
       expect(() => parseLibraryFile({ ...valid, version: 2 })).toThrow(/version 2/);

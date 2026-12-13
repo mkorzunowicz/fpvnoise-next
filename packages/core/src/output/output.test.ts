@@ -96,6 +96,31 @@ describe("planOutput (OUT-01)", () => {
   });
 });
 
+describe("choosing flights (OUT-18)", () => {
+  const skip = (startMs: number, endMs: number): Segment => ({ ...seg(startMs, endMs), skip: true });
+
+  it("OUT-18: leaves a skipped flight out and keeps the others' numbers", () => {
+    const plan = planOutput([entry("d/A.mp4", 100_000, [seg(0, 10_000), skip(20_000, 30_000), seg(40_000, 50_000)])]);
+    expect(plan.ok && plan.files.map((f) => f.path)).toEqual(["d/split/A_1.mp4", "d/split/A_3.mp4"]);
+  });
+
+  it("OUT-18: skipping a flight that spans videos leaves out all of it", () => {
+    const plan = planOutput([
+      entry("d/A.mp4", 100_000, [seg(5_000, 40_000), skip(60_000, 100_000)], { next: "d/B.mp4" }),
+      entry("d/B.mp4", 100_000, [seg(0, 30_000), seg(50_000, 90_000)]),
+    ]);
+    expect(plan.ok && plan.files.map((f) => f.path)).toEqual(["d/split/A_1.mp4", "d/split/B_1.mp4"]);
+  });
+
+  it("OUT-18: a UI can ask for skipped flights too, marked, to offer them back", () => {
+    const plan = planOutput([entry("d/A.mp4", 100_000, [seg(0, 10_000), skip(20_000, 30_000)])], { includeSkipped: true });
+    expect(plan.ok && plan.files).toEqual([
+      { path: "d/split/A_1.mp4", parts: [{ source: "d/A.mp4", startMs: 0, endMs: 10_000 }] },
+      { path: "d/split/A_2.mp4", parts: [{ source: "d/A.mp4", startMs: 20_000, endMs: 30_000 }], skipped: true },
+    ]);
+  });
+});
+
 describe("output name pattern (OUT-04)", () => {
   const one = [entry("D:/dvr/ORQA0237.MP4", 312_000, [seg(0, 100_000), seg(200_000, 300_000)])];
   const names = (pattern: string): string[] | string => {

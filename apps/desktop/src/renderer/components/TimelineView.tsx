@@ -16,6 +16,16 @@ export function TimelineView(props: {
 }) {
   const { video, nowMs, onSeek, onScrub } = props;
   const store = useStore();
+  // OUT-18: the segments of flights left out of saving, by index; a joined flight dims its part here too
+  const skippedPlan = video.timeline ? store.plan([video.path], { includeSkipped: true }) : null;
+  const leftOut = new Set(
+    skippedPlan && skippedPlan.ok
+      ? skippedPlan.files
+          .filter((f) => f.skipped)
+          .flatMap((f) => f.parts.filter((part) => part.source === video.path))
+          .map((part) => video.timeline?.segments.findIndex((seg) => seg.startMs === part.startMs) ?? -1)
+      : [],
+  );
   const idle = useLibrary().work.kind === "idle";
   const track = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLCanvasElement>(null);
@@ -155,7 +165,7 @@ export function TimelineView(props: {
         setDrag(null);
       }}>
         {shown.segments.map((s, i) => (
-          <div key={i} className="seg" style={{ left: msToPx(s.startMs, scale), width: Math.max(2, msToPx(s.endMs - s.startMs, scale)) }}>
+          <div key={i} className={`seg${leftOut.has(i) ? " skipped" : ""}`} title={leftOut.has(i) ? "Left out of saving" : undefined} style={{ left: msToPx(s.startMs, scale), width: Math.max(2, msToPx(s.endMs - s.startMs, scale)) }}>
             {msToPx(s.endMs - s.startMs, scale) > 90 ? clock(s.endMs - s.startMs, false) : ""}
           </div>
         ))}

@@ -14,6 +14,8 @@ export interface PlanOptions {
   namePattern?: string;
   /** OUT-15: the extension of re-encoded files (".mp4"); stream copy keeps the source's. */
   extension?: string;
+  /** OUT-18: also list the flights the user left out, marked `skipped`, so a UI can offer them back. */
+  includeSkipped?: boolean;
   /** Plan only the flights with a part from one of these videos. */
   only?: readonly string[];
 }
@@ -105,10 +107,12 @@ export function planOutput(library: readonly LibraryEntry[], options: PlanOption
         at = next;
         lastIndex = 0;
       }
-      n += 1;
+      n += 1; // OUT-18: a skipped flight keeps its number, so the others' names do not change
+      if (s.skip && !options.includeSkipped) return;
       if (only && !parts.some((p) => only.has(p.source))) return;
       const name = pattern.replaceAll("{name}", stem).replaceAll("{n}", String(n));
-      files.push({ path: `${options.outputDir ?? `${dir}/split`}/${name}${options.extension ?? ext}`, parts });
+      const path = `${options.outputDir ?? `${dir}/split`}/${name}${options.extension ?? ext}`;
+      files.push(s.skip ? { path, parts, skipped: true } : { path, parts });
     });
   }
   return { ok: true, files };

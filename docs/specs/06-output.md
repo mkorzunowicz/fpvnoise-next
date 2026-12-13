@@ -54,6 +54,15 @@ it without touching any files.
   space saved, each also as a share of the source videos the written files came from (each source
   counted once; files that failed are left out).
 
+## Choosing flights
+
+- **OUT-18** `done` The user can leave a flight out of saving, from its card in the flights panel. Every
+  flight starts chosen. A left-out flight stays on the timeline, shown as left out, and keeps its
+  number, so the names of the others do not change (`_1`, `_3` when flight 2 is left out). The
+  choice is stored on the segment where the flight starts (`skip`, LIB-12) and saved with the
+  library. It is not a timeline edit: it does not mark the video *edited* (LIB-14), and anything that
+  rebuilds the segments clears it: a new scan, or changed detection settings (DET-04).
+
 ## Optional: re-encoding
 
 Most DVRs compress lightly while recording (MJPEG AVI files run at 20-35 Mbit/s), so a re-encoded

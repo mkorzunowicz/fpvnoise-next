@@ -40,9 +40,13 @@ export function LibraryPanel() {
     );
   }
 
-  const plan = store.plan("all");
-  const flights = (v: VideoView): number =>
-    plan.ok ? plan.files.filter((f) => f.parts[0]?.source === v.path).length : (v.timeline?.segments.length ?? 0);
+  const plan = store.plan("all", { includeSkipped: true });
+  const startingIn = (v: VideoView) => (plan.ok ? plan.files.filter((f) => f.parts[0]?.source === v.path) : []);
+  const flights = (v: VideoView): number => (plan.ok ? startingIn(v).length : (v.timeline?.segments.length ?? 0));
+  /** OUT-18: every part of a flight left out, joined parts in later videos included. */
+  const leftOut = new Set(plan.ok ? plan.files.filter((f) => f.skipped).flatMap((f) => f.parts.map((p) => `${p.source}@${p.startMs}`)) : []);
+  /** OUT-18: how many of the video's flights will be saved. */
+  const chosen = (v: VideoView): number => (plan.ok ? startingIn(v).filter((f) => !f.skipped).length : flights(v));
   /** All of the video's footage belongs to a flight that starts in an earlier one (LNK-07). */
   const joined = (v: VideoView): boolean => plan.ok && plan.files.some((f) => f.parts.slice(1).some((p) => p.source === v.path));
   const shown = filterVideos(library.videos, query);
@@ -91,7 +95,10 @@ export function LibraryPanel() {
                     {(v.state === "scanned" || v.state === "edited") && n === 0 && joined(v) ? (
                       <span className={`pill ${pill}`} title="Its footage is saved as part of a flight that starts in an earlier video">joined{v.state === "edited" ? " · edited" : ""}</span>
                     ) : v.state === "scanned" || v.state === "edited" ? (
-                      <span className={`pill ${pill}`}>{n} flight{n === 1 ? "" : "s"}{v.state === "edited" ? " · edited" : ""}</span>
+                      <span className={`pill ${pill}`} title={chosen(v) < n ? `${n - chosen(v)} left out of saving` : undefined}>
+                        {chosen(v) < n ? `${chosen(v)} of ${n}` : n} flight{n === 1 ? "" : "s"}
+                        {v.state === "edited" ? " · edited" : ""}
+                      </span>
                     ) : (
                       <span className={`pill ${pill}`} title={v.error}>
                         {v.state === "scanning" ? `${label} ${Math.round((v.progress ?? 0) * 100)}%` : label}
@@ -102,7 +109,7 @@ export function LibraryPanel() {
                   <div className={`minitl${t ? "" : " empty"}`} aria-hidden="true">
                     {t && durationMs > 0
                       ? t.segments.map((s, i) => (
-                          <i key={i} style={{ left: `${(s.startMs / durationMs) * 100}%`, width: `${((s.endMs - s.startMs) / durationMs) * 100}%` }} />
+                          <i key={i} className={leftOut.has(`${v.path}@${s.startMs}`) ? "skipped" : undefined} style={{ left: `${(s.startMs / durationMs) * 100}%`, width: `${((s.endMs - s.startMs) / durationMs) * 100}%` }} />
                         ))
                       : null}
                   </div>

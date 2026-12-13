@@ -444,6 +444,31 @@ describe("settings (APP-07, APP-08)", () => {
     expect(engine.saved.map((f) => f.path)).toEqual(["E:/flights/flight 1 ORQA0001.mp4", "E:/flights/flight 2 ORQA0001.mp4"]);
   });
 
+  it("OUT-18: a flight left out is not saved, keeps the others' names, is no edit, and survives a restart", async () => {
+    const engine = fakeEngine(GAPPY);
+    const d = deps(engine);
+    const store = await openLibraryStore(d);
+    await store.addVideos([ONE]);
+    await store.scan([ONE]);
+
+    store.skipFlight(ONE, 10_000, true);
+    const shown = store.plan([ONE], { includeSkipped: true });
+    expect(shown.ok && shown.files.map((f) => [f.path, f.skipped ?? false])).toEqual([
+      ["D:/dvr/split/ORQA0001_1.MP4", true],
+      ["D:/dvr/split/ORQA0001_2.MP4", false],
+    ]);
+    expect(store.getSnapshot().videos[0]?.state).toBe("scanned");
+    await store.save([ONE]);
+    expect(engine.saved.map((f) => f.path)).toEqual(["D:/dvr/split/ORQA0001_2.MP4"]);
+
+    const reopened = await openLibraryStore(deps(fakeEngine(GAPPY), d.writes.at(-1)));
+    const again = reopened.plan("all");
+    expect(again.ok && again.files.map((f) => f.path)).toEqual(["D:/dvr/split/ORQA0001_2.MP4"]);
+    reopened.skipFlight(ONE, 10_000, false);
+    const back = reopened.plan("all");
+    expect(back.ok && back.files).toHaveLength(2);
+  });
+
   it("OUT-03: an empty output folder goes back to split/ next to each video", async () => {
     const store = await openLibraryStore(deps(fakeEngine(GAPPY)));
     store.updateSettings({ outputDir: "E:/flights" });
