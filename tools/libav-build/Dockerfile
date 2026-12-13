@@ -17,16 +17,15 @@ COPY components.json /components.json
 RUN cd configs && ./mkconfig.js fpvnoise "$(cat /components.json)"
 RUN make -j"$(nproc)" build-fpvnoise
 
-# Only the release files: the plain wasm build, the threaded one, the loader and the types
+# Only the release files: the loaders (ES module and classic script), the single-threaded wasm
+# build and the types. The threaded build needs cross-origin isolation, and stream copy has no use
+# for threads.
 FROM scratch
 COPY --from=build /src/dist/libav-fpvnoise.mjs /src/dist/libav-fpvnoise.js /src/dist/libav.types.d.ts /
-COPY --from=build /src/dist/libav-6.9.8.1-fpvnoise.wasm.mjs /src/dist/libav-6.9.8.1-fpvnoise.wasm.wasm /
-COPY --from=build /src/dist/libav-6.9.8.1-fpvnoise.wasm.js /
-COPY --from=build /src/dist/libav-6.9.8.1-fpvnoise.thr.mjs /src/dist/libav-6.9.8.1-fpvnoise.thr.wasm /
-COPY --from=build /src/dist/libav-6.9.8.1-fpvnoise.thr.js /
+COPY --from=build /src/dist/libav-*-fpvnoise.wasm.mjs /src/dist/libav-*-fpvnoise.wasm.js /src/dist/libav-*-fpvnoise.wasm.wasm /
 # The LGPL source offer: FFmpeg as downloaded, the patches libav.js applies to it, and the
 # libav.js wrapper (0BSD) at the pinned commit
-COPY --from=build /src/build/ffmpeg-8.1.tar.xz /source/
+COPY --from=build /src/build/ffmpeg-*.tar.xz /source/
 COPY --from=build /src/patches/ffmpeg /source/ffmpeg-patches/
 COPY --from=build /src/configs/configs/fpvnoise /source/fpvnoise-config/
 COPY --from=build /libavjs-source.tar.gz /source/

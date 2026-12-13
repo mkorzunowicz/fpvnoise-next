@@ -6,6 +6,7 @@
   "format-avi",
   "format-mp4",
   "format-webm",
+  "format-mpegts",
   "demuxer-concat",
   "parser-h264",
   "parser-hevc",

@@ -17,8 +17,9 @@ tools/libav-build/build.sh some/dir   # elsewhere
 
 About 5 minutes. The output:
 
-- `libav-fpvnoise.mjs` / `.js`: the loader. It loads `libav-6.9.8.1-fpvnoise.wasm.*` (plain) or
-  `.thr.*` (threads, only when cross-origin isolated and asked for).
+- `libav-fpvnoise.mjs` / `.js`: the loader (ES module / classic script). It loads
+  `libav-6.9.8.1-fpvnoise.wasm.*`, single-threaded: stream copy has no use for threads, and the
+  threaded build would need cross-origin isolation.
 - `libav.types.d.ts`: the API types.
 - `source/`: what the LGPL asks us to offer with every release: the FFmpeg 8.1 tarball, the
   patches libav.js applies to it, our component config, and the libav.js source (0BSD).
@@ -31,8 +32,15 @@ node tools/libav-build/verify.mjs     # the build in .cache/libav
 
 It makes DVR-like inputs with the native FFmpeg (`FPVNOISE_FFMPEG_DIR` or `.cache/ffmpeg-dl`),
 runs the desktop cutter's stream-copy arguments through both (a cut from an MJPEG+PCM AVI and from
-an H.264+AAC MP4, a flight split over two AVIs joined with the concat demuxer), and fails unless
-every output has the same packets. Run it after any change to this folder.
+H.264+AAC in MP4 and in MPEG-TS, a flight split over two AVIs joined with the concat demuxer), and
+fails unless every output has the same packets. Run it after any change to this folder. Its
+arguments are a copy of the cutter's: change both together.
+
+## Known gap
+
+AAC audio in MPEG-TS cannot be copied: TS stores no sample rate, and FFmpeg finds it by decoding,
+which this build cannot do. Adding `decoder-aac` fixes it; libav.js leaves AAC out of its default
+builds as MPEG-encumbered, so that is a decision to take first.
 
 ## Changing what is in it
 

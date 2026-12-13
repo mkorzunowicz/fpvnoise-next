@@ -59,6 +59,7 @@ export function createCutter(tools: FfmpegTools): Cutter {
     return keys.filter((k) => k <= part.startMs).at(-1) ?? 0;
   };
 
+  // tools/libav-build/verify.mjs runs a copy of the copy and concat arguments: change both together
   const copy = async (part: OutputPart, startMs: number, to: string, signal?: CancelSignal): Promise<void> => {
     await run(
       tools.ffmpeg,

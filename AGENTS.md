@@ -58,8 +58,8 @@ Each is *condition → required action*. Many are also rules in `docs/agents/rul
   noise time on the test set before and after, run the golden fixtures, and bump
   `detectorVersion` ([ML guide](docs/agents/ml.md)).
 - **Bundling or calling FFmpeg differently** (a new build, a new flag set, loading its libraries) →
-  LGPL build as a separate process only ([ADR 0004](docs/adr/0004-license-mit-with-lgpl-ffmpeg.md));
-  ask before anything else.
+  LGPL build only: a separate process on desktop, the `tools/libav-build` wasm on the web
+  ([ADR 0004](docs/adr/0004-license-mit-with-lgpl-ffmpeg.md)); ask before anything else.
 - **Anything that writes, moves or deletes video files** → source videos are never touched, output
   goes through a temp file that is verified before rename (OUT-09, OUT-10); ask before any change
   to that rule.

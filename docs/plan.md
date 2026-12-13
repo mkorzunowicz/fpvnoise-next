@@ -57,7 +57,8 @@ release published.
 
 ## Phase 5 — Web (planned)
 
-- Web adapters: WebCodecs frame source, a cutter running the desktop cutter's `ffmpeg` arguments
+- Web adapters: a frame source decoding our libav.js build's packets with WebCodecs (MJPEG with
+  `ImageDecoder`), a cutter running the desktop cutter's `ffmpeg` arguments
   through our LGPL libav.js build ([tools/libav-build](../tools/libav-build/README.md), ADR 0004),
   onnxruntime-web. Chromium only (File System Access); the page points to the desktop app for
   speed and the full feature set.

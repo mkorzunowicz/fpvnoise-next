@@ -16,10 +16,10 @@ The player is **not** a port. Playback is UI, and each app uses its platform's p
 
 | Port | Desktop (Electron / CLI, Node) | Web | iOS (Expo native module) | Android (Expo native module) |
 |---|---|---|---|---|
-| `FrameSource` | `ffmpeg`/`ffprobe` child process: `-ss T -i f -frames:v 2 -vf scale=-2:480 -f rawvideo -pix_fmt rgb24 pipe:1` | WebCodecs + mp4box.js for MP4/MOV; ffmpeg.wasm fallback for AVI/TS | `AVAssetImageGenerator`, zero time tolerance | `MediaMetadataRetriever.getFrameAtTime(OPTION_CLOSEST)`, or `MediaCodec` for speed |
+| `FrameSource` | `ffmpeg`/`ffprobe` child process: `-ss T -i f -frames:v 2 -vf scale=-2:480 -f rawvideo -pix_fmt rgb24 pipe:1` | Packets from our libav.js build (every format below), decoded by WebCodecs (H.264, HEVC) or `ImageDecoder` (MJPEG) | `AVAssetImageGenerator`, zero time tolerance | `MediaMetadataRetriever.getFrameAtTime(OPTION_CLOSEST)`, or `MediaCodec` for speed |
 | `CnnRunner` | `onnxruntime-node` | `onnxruntime-web` (WebGPU, WASM fallback) | `onnxruntime-react-native` | `onnxruntime-react-native` |
-| `Cutter` | `ffmpeg -c copy` (concat demuxer for multi-part files) | ffmpeg.wasm `-c copy`; save with the File System Access API or a download | `AVMutableComposition` + `AVAssetExportSession` passthrough | Media3 `Transformer` (trim optimisation) or `MediaExtractor` + `MediaMuxer` |
-| Formats | Everything FFmpeg reads | MP4/MOV fast; AVI/TS slower via wasm | MP4/MOV only | MP4 (and what MediaExtractor reads) |
+| `Cutter` | `ffmpeg -c copy` (concat demuxer for multi-part files) | The desktop cutter's `ffmpeg -c copy` arguments, run by our LGPL libav.js build; written with the File System Access API | `AVMutableComposition` + `AVAssetExportSession` passthrough | Media3 `Transformer` (trim optimisation) or `MediaExtractor` + `MediaMuxer` |
+| Formats | Everything FFmpeg reads | MP4/MOV, AVI, MKV, TS (what `tools/libav-build` includes); not yet AAC audio in TS, which needs an AAC decoder | MP4/MOV only | MP4 (and what MediaExtractor reads) |
 
 - **PA-01** `partial: FFmpeg adapter tested on Windows only, no CI` Every adapter MUST pass the shared adapter test suite: probe accuracy, frame at an
   exact time (checked against fixture videos with a visible frame counter), keyframe reporting,
@@ -31,10 +31,13 @@ The player is **not** a port. Playback is UI, and each app uses its platform's p
 
 ## Notes per platform
 
-**Web.** WebCodecs needs the video demuxed in JavaScript, which mp4box.js does for MP4/MOV.
-ffmpeg.wasm reads files from a mounted `File` without copying them but builds the output in
-memory, which limits output files to roughly 2 GB, more than enough for flights. The File System
-Access API (to write next to the source) is Chromium-only; other browsers download the result.
+**Web.** FFmpeg on the web is libav.js built by [tools/libav-build](../../tools/libav-build/README.md)
+(LGPL, no encoders; [ADR 0004](../adr/0004-license-mit-with-lgpl-ffmpeg.md)). It reads a `File`
+in blocks and writes the output in chunks, so file size is not limited by wasm memory, and it runs
+the desktop cutter's arguments with packet-identical output (`verify.mjs`). WebCodecs has no MJPEG
+decoder, so MJPEG frames go through `ImageDecoder`. The web app is Chromium-only (File System
+Access API) and points to the desktop app for speed and the full feature set. ffmpeg.wasm is not
+used: its published core is GPL and builds the output in memory (2 GB limit).
 
 **Mobile.** FFmpegKit, the usual way to get FFmpeg on mobile, was retired in 2025 and its
 binaries withdrawn, so mobile uses the operating system's media APIs. AVFoundation and Android's
