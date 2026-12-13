@@ -1,4 +1,5 @@
 import { formatBytes, formatSpan, type SaveTotals } from "@fpvnoise/library-store";
+import { fileName } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 
 const percent = (part: number, whole: number): string => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%");
@@ -19,7 +20,6 @@ function SaveSummary({ totals: t }: { totals: SaveTotals }) {
   );
 }
 
-const fileName = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 
 /** Progress with one Cancel that always works (APP-05), errors per video (APP-06), and the last save report (OUT-13). */
 export function WorkPanel() {

@@ -34,7 +34,18 @@ export function engineProxy(api: DesktopApi, info: AppInfo): Engine {
     encoders: () => api.encoders(),
     continuity: (a, b) => api.continuity(a, b),
     scan: (uri, o) =>
-      work(uri, o.signal, (p) => p.kind === "scan" && o.onProgress?.(p.progress), (id) =>
+      work(uri, o.signal, (p) => {
+        switch (p.kind) {
+          case "scan":
+            o.onProgress?.(p.progress);
+            break;
+          case "segment": // DET-08
+            o.onSegment?.(p.segment);
+            break;
+          default:
+            break; // save and preview progress belong to other work
+        }
+      }, (id) =>
         api.scan(id, uri, { stepMs: o.stepMs, postProcess: o.postProcess }),
       ),
     save: (file, o, signal) =>

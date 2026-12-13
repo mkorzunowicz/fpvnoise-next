@@ -67,6 +67,7 @@ async function handle(req: WorkerRequest): Promise<unknown> {
           ...req.request,
           signal: controller.signal,
           onProgress: (progress) => reply({ id: req.id, progress: { kind: "scan", progress } }),
+          onSegment: (segment) => reply({ id: req.id, progress: { kind: "segment", segment } }),
         });
       } finally {
         running.delete(req.id);

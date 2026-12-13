@@ -63,6 +63,23 @@ describe("createEngine (ADR 0006)", () => {
     expect(seen.at(-1)).toBe(FIVE_MINUTES);
   });
 
+  it("DET-08: reports each kept range as soon as it is found, the same ones the result holds", async () => {
+    const video = fakeVideo({ durationMs: FIVE_MINUTES, ranges: [{ startMs: 100_000, endMs: 130_000, label: "noise" }] });
+    const found: { startMs: number; endMs: number }[] = [];
+    let foundBeforeEnd = 0;
+
+    const result = await engineFor(video).scan("v.mp4", {
+      ...options,
+      onSegment: (s) => found.push(s),
+      onProgress: (p) => {
+        if (p.doneMs < p.durationMs) foundBeforeEnd = found.length;
+      },
+    });
+
+    expect(found).toEqual(result.raw);
+    expect(foundBeforeEnd).toBeGreaterThan(0);
+  });
+
   it("DET-07: a cancelled scan throws and yields no timeline", async () => {
     const controller = new AbortController();
     controller.abort();

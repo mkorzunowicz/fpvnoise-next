@@ -37,6 +37,11 @@ All **Segments** of one **Video**, plus its duration.
 The statement that a **Video**'s last **Segment** continues in another **Video**'s first **Segment**.
 _Avoid_: continuation, end file (v1 called it `EndFile`)
 
+**Join to check**:
+A **Link** made automatically on weaker evidence (frames only close, or recording times that disagree),
+marked with its reason until the user keeps or unlinks it (LNK-06).
+_Avoid_: unverified link, uncertain link
+
 **Flight**:
 One output file: a **Segment**, or linked **Segments** joined across **Videos**.
 _Avoid_: split, output part

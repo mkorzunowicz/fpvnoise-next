@@ -33,6 +33,8 @@ export interface MediaInfo {
   fps: number;
   codec: string;
   container: string;
+  /** LNK-06: when the recording started, as the container says (ISO 8601); left out when it does not. */
+  recordedAt?: string;
 }
 
 /** Record of the scan that produced a timeline. LIB-14, CLS-11. */
@@ -55,6 +57,9 @@ export interface Timeline {
 
 export type EntryState = "not-scanned" | "scanning" | "scanned" | "edited" | "missing" | "error";
 
+/** LNK-06: why a join needs checking: the recordings are far apart, or only the file dates support close frames. */
+export type JoinCheck = { kind: "recordedApart"; gapMs: number } | { kind: "datesOnly"; similarity: number };
+
 /** One video in the library. LIB-12. */
 export interface LibraryEntry {
   path: string;
@@ -64,6 +69,8 @@ export interface LibraryEntry {
   timeline?: Timeline;
   /** Path of the video this one's last segment continues into. 05-linking. */
   next?: string;
+  /** LNK-06: why the automatic join to `next` should be checked; left out once sure or kept by the user. */
+  checkNext?: JoinCheck;
   error?: string;
 }
 

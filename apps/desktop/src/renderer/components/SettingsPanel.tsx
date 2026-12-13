@@ -56,7 +56,7 @@ const TEN_MINUTES = 600_000;
 
 export function SettingsPanel({ example }: { example?: string | undefined }) {
   const store = useStore();
-  const { settings } = useLibrary();
+  const { settings, scanConcurrency } = useLibrary();
   const pp = settings.postProcess;
   const setPost = (change: Partial<PostProcessSettings>): void => store.updateSettings({ postProcess: { ...pp, ...change } });
 
@@ -92,6 +92,21 @@ export function SettingsPanel({ example }: { example?: string | undefined }) {
         <SecondsField label="Keep before each flight" ms={pp.padBeforeMs} minMs={0} maxMs={TEN_MINUTES} onChange={(padBeforeMs) => setPost({ padBeforeMs })} />
         <SecondsField label="Keep after each flight" ms={pp.padAfterMs} minMs={0} maxMs={TEN_MINUTES} onChange={(padAfterMs) => setPost({ padAfterMs })} />
         <p className="hint">These re-apply to scanned videos at once; videos you edited keep their edits.</p>
+        <label className="field">
+          <span className="lab">
+            Videos scanned at once
+            <small>More is faster on a machine with many cores; one leaves the computer free for other work.</small>
+          </span>
+          <select
+            value={settings.scanConcurrency ?? ""}
+            onChange={(e) => store.updateSettings({ scanConcurrency: Number(e.target.value) })}
+          >
+            <option value="">Auto ({scanConcurrency.platformDefault})</option>
+            {[...new Set([1, 2, 3, 4, 6, 8, settings.scanConcurrency ?? 1])].sort((a, b) => a - b).map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="group">

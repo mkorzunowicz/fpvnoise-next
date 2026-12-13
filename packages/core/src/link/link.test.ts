@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryEntry, MediaInfo, Timeline } from "../model.js";
 import type { RgbFrame } from "../ports.js";
-import { frameSimilarity, isSuccessorName, LINK_SIMILARITY, proposeLinks } from "./index.js";
+import { decideJoin, frameSimilarity, isSuccessorName, LINK_SIMILARITY, proposeLinks } from "./index.js";
 
 describe("isSuccessorName (LNK-01)", () => {
   it.each([
@@ -120,5 +120,44 @@ describe("frameSimilarity (LNK-04)", () => {
 
   it("is 0 when a frame is flat, since a flat frame says nothing about continuity", () => {
     expect(frameSimilarity(frame(16, 12, () => 0), frame(16, 12, () => 0))).toBe(0);
+  });
+});
+
+describe("decideJoin (LNK-04, LNK-06)", () => {
+  // ORQA0214 was recorded from 20:18:10 for 300 s; ORQA0215 from 20:23:11, one second after it ended
+  const a = (o: Partial<LibraryEntry> = {}): LibraryEntry => ({ ...A, media: media({ durationMs: 300_000, recordedAt: "2020-06-30T20:18:10.000Z" }), ...o });
+  const b = (o: Partial<LibraryEntry> = {}): LibraryEntry => ({ ...B, media: media({ durationMs: 300_000, recordedAt: "2020-06-30T20:23:11.000Z" }), ...o });
+  const untimed = (e: LibraryEntry, modifiedAt = ""): LibraryEntry => {
+    const { recordedAt: _, ...rest } = e.media as MediaInfo;
+    return { ...e, media: rest, modifiedAt };
+  };
+
+  it("joins when the frames match and the recordings follow on, or say nothing", () => {
+    expect(decideJoin(0.9, a(), b())).toEqual({ kind: "join" });
+    expect(decideJoin(0.9, untimed(a()), untimed(b()))).toEqual({ kind: "join" });
+  });
+
+  it("LNK-06: frames that match but recordings an hour apart are a join to check", () => {
+    const later = b({ media: media({ durationMs: 300_000, recordedAt: "2020-06-30T21:23:11.000Z" }) });
+    expect(decideJoin(0.9, a(), later)).toEqual({ kind: "check", reason: { kind: "recordedApart", gapMs: 3_601_000 } });
+  });
+
+  it("LNK-06: close frames are a join when the container times follow on", () => {
+    expect(decideJoin(0.62, a(), b())).toEqual({ kind: "join" });
+  });
+
+  it("LNK-06: close frames are a join to check when only the file dates follow on", () => {
+    // modified when each recording ended: B ended 300 s after A did
+    const dated = decideJoin(0.62, untimed(a(), "2020-06-30T20:23:10.000Z"), untimed(b(), "2020-06-30T20:28:10.000Z"));
+    expect(dated).toEqual({ kind: "check", reason: { kind: "datesOnly", similarity: 0.62 } });
+  });
+
+  it("LNK-06: file dates never count against a join: copying and re-muxing change them", () => {
+    expect(decideJoin(0.9, untimed(a(), "2019-09-24T01:40:02.000Z"), untimed(b(), "2019-09-24T01:17:54.000Z"))).toEqual({ kind: "join" });
+    expect(decideJoin(0.62, untimed(a(), "2019-09-24T01:40:02.000Z"), untimed(b(), "2019-09-24T01:17:54.000Z"))).toEqual({ kind: "none" });
+  });
+
+  it("no join when the frames are unalike, whatever the times say", () => {
+    expect(decideJoin(0.3, a(), b())).toEqual({ kind: "none" });
   });
 });

@@ -19,6 +19,8 @@ export interface EngineScanOptions {
   stepMs: number;
   postProcess: PostProcessSettings;
   onProgress?: (progress: ScanProgress) => void;
+  /** DET-08: each kept range as soon as both its ends are known, so a UI can draw it live. */
+  onSegment?: (segment: RawSegment) => void;
   signal?: CancelSignal;
 }
 
@@ -72,7 +74,7 @@ export function createEngine(
       const result = await scanVideo(
         uri,
         { source: ports.source, classify: detector.classify },
-        { stepMs: o.stepMs, ...(o.signal ? { signal: o.signal } : {}), ...(o.onProgress ? { onProgress: o.onProgress } : {}) },
+        { stepMs: o.stepMs, ...(o.signal ? { signal: o.signal } : {}), ...(o.onProgress ? { onProgress: o.onProgress } : {}), ...(o.onSegment ? { onSegment: o.onSegment } : {}) },
       );
       const scan = { detectorVersion: detector.version, stepMs: o.stepMs, finishedAt: now() };
       return {

@@ -1,10 +1,9 @@
 import type { OutputFile } from "@fpvnoise/core";
 import type { VideoView } from "@fpvnoise/library-store";
-import { clock } from "../format.js";
+import { clock, fileName, joinCheckText } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { WorkPanel } from "./WorkPanel.js";
 
-const fileName = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 
 const lengthOf = (f: OutputFile): number => f.parts.reduce((sum, p) => sum + p.endMs - p.startMs, 0);
 
@@ -61,7 +60,13 @@ export function FlightsPanel({ video }: { video: VideoView | null }) {
             </button>
           ) : null}
           <div className="row">
-            {video.next !== undefined ? (
+            {video.next !== undefined && video.checkNext !== undefined ? (
+              <>
+                <span className="warn small">Continues in {fileName(video.next)}: check this join ({joinCheckText(video.checkNext)})</span>
+                <button type="button" onClick={() => store.keepLink(video.path)}>Keep link</button>
+                <button type="button" onClick={() => store.link(video.path, null)}>Unlink</button>
+              </>
+            ) : video.next !== undefined ? (
               <>
                 <span className="ok small">Continues in {fileName(video.next)}</span>
                 <button type="button" onClick={() => store.link(video.path, null)}>Unlink</button>

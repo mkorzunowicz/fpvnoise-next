@@ -283,7 +283,10 @@
           ],
           "file": "docs/agents/typescript\\.md$"
         }
-      }
+      },
+      "votes": [
+        { "ts": 1797161783934, "category": "checks", "note": "A library-store test of 'a refused link changes nothing' passed against the bug: getSnapshot() is cached until changed() runs, and a throwing call never runs it. Also: decideJoin built display text in core, which typescript.md forbids; the review caught it." }
+      ]
     },
     {
       "id": "read-ml-guide",
@@ -582,6 +585,21 @@
       "check": null,
       "votes": [
         { "ts": 1797151634232, "category": "navigation", "note": "Amended ADR 0004 (FFmpeg on the web via libav.js) but spec 10, docs/agents/media.md and the AGENTS.md FFmpeg tripwire still said ffmpeg.wasm / separate process only; code-review caught it. The als rule lgpl-ffmpeg's title is stale the same way." }
+      ]
+    },
+    {
+      "id": "edit-tool-for-multiline",
+      "kind": "tripwire",
+      "level": "jit",
+      "status": "proposed",
+      "title": "Make multi-line or regex replacements in tracked files with the Edit tool, not perl -0pi or sed",
+      "situation": "edit-source",
+      "target": "AGENTS.md",
+      "source": "Proposed by an agent",
+      "evidence": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair.",
+      "check": null,
+      "votes": [
+        { "ts": 1797161776729, "category": "checks", "note": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair." }
       ]
     }
   ]
