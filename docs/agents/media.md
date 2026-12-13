@@ -48,6 +48,13 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
   `-skip_frame nokey`, which some decoders ignore (mpeg4 returned every frame).
 - A contact sheet made with the `fps` filter does not show the frame at exactly that time. To
   check what the adapter returns, write its frames out and look at them.
+- Starting FFmpeg costs about 25 ms, more than decoding a frame, so `framesAt` serves many times
+  in one process: one `-ss T -i uri` input per time, a `trim,scale,showinfo,setpts` chain each,
+  joined with `concat`. Frames are matched to the `showinfo` lines by order, so the output keeps
+  every frame with `-fps_mode passthrough`. The default constant-rate output drops frames closer
+  than its rate and duplicates frames over a timestamp gap (DVR files have both), which gives a time
+  the wrong pixels. Compare frame **pixels** with a reference decode, not only times: times matched
+  while the data was a duplicate. Real recordings found this; the fixtures were constant-rate.
 
 ## Learned in the Chromium spike (web adapters)
 Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 0004.

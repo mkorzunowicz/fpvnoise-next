@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeVideo } from "../testing/fakeVideo.js";
+import { fakeVideo, sourceWith } from "../testing/fakeVideo.js";
 import { ScanCancelledError, scanVideo, type ScanProgress, type RawSegment } from "./index.js";
 import type { FrameRequest } from "../ports.js";
 
@@ -77,13 +77,13 @@ describe("scanVideo", () => {
   it("DET-02: asks for frames only at integer milliseconds, the last one included (30 fps)", async () => {
     const video = fakeVideo({ durationMs: 20_000, frameMs: 1000 / 30 });
     const requested: number[] = [];
-    const source = {
+    const source = sourceWith({
       ...video.source,
       frames: async (uri: string, request: FrameRequest) => {
         requested.push(request.timeMs);
         return video.source.frames(uri, request);
       },
-    };
+    });
 
     await scanVideo("v.mp4", { source, classify: video.classify }, { stepMs: 5_000 });
 
@@ -97,7 +97,7 @@ describe("scanVideo", () => {
     const frameMs = 1000 / 30;
     const video = fakeVideo({ durationMs: 20_000, frameMs, ranges: [{ startMs: 0, endMs: 5_000, label: "noise" }] });
     let requests = 0;
-    const source = {
+    const source = sourceWith({
       ...video.source,
       frames: async (uri: string, request: FrameRequest) => {
         requests += 1;
@@ -105,11 +105,41 @@ describe("scanVideo", () => {
         const showing = Math.round(Math.floor(request.timeMs / frameMs + 1e-9) * frameMs);
         return video.source.frames(uri, { ...request, timeMs: showing });
       },
-    };
+    });
 
     const result = await scanVideo("v.mp4", { source, classify: video.classify }, { stepMs: 5_000 });
 
     expect(result.segments).toEqual([{ startMs: 5_000, endMs: 20_000 }]);
+  });
+
+  it("DET-13: asks for the coarse samples in batches and bisects one frame at a time, with the same result", async () => {
+    const video = fakeVideo({ durationMs: FIVE_MINUTES, ranges: [{ startMs: 100_000, endMs: 130_000, label: "noise" }] });
+    const batches: number[][] = [];
+    const single: number[] = [];
+    const source = {
+      ...video.source,
+      frames: async (uri: string, request: FrameRequest) => {
+        single.push(request.timeMs);
+        return video.source.frames(uri, request);
+      },
+      framesAt: async (uri: string, requests: readonly FrameRequest[]) => {
+        batches.push(requests.map((r) => r.timeMs));
+        return video.source.framesAt(uri, requests);
+      },
+    };
+
+    const result = await scanVideo("v.mp4", { source, classify: video.classify }, { stepMs: 5_000 });
+
+    // 0, 5_000, …, 295_000 and the last frame at 299_960: 61 coarse samples in 16s
+    expect(batches.map((b) => b.length)).toEqual([16, 16, 16, 13]);
+    expect(batches.flat()).toEqual([...Array.from({ length: 60 }, (_, k) => k * 5_000), 299_960]);
+    // bisection only between the samples on each side of a boundary
+    expect(single.length).toBeGreaterThan(0);
+    expect(single.every((t) => (t > 95_000 && t < 100_000) || (t > 125_000 && t < 130_000))).toBe(true);
+    expect(result.segments).toEqual([
+      { startMs: 0, endMs: 100_000 },
+      { startMs: 130_000, endMs: FIVE_MINUTES },
+    ]);
   });
 
   it("returns every classified frame in time order, for the confidence strip", async () => {
@@ -140,6 +170,27 @@ describe("scanVideo while it runs", () => {
 
     await expect(scan).rejects.toBeInstanceOf(ScanCancelledError);
     expect(video.classified.length).toBe(11);
+  });
+
+  it("DET-07: a cancel while the next batch is being fetched rejects as cancelled, and nothing is left unhandled", async () => {
+    const video = noisyMiddle();
+    const controller = new AbortController();
+    const source = {
+      ...video.source,
+      // like the FFmpeg adapter: a cancel kills the batch's process, which rejects with its own error
+      framesAt: (uri: string, requests: readonly FrameRequest[]) =>
+        requests[0]?.timeMs === 0
+          ? video.source.framesAt(uri, requests)
+          : new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error("ffmpeg killed")))),
+    };
+    const classify: typeof video.classify = async (frames) => {
+      if (video.classified.length === 3) controller.abort();
+      return video.classify(frames);
+    };
+
+    const scan = scanVideo("v.mp4", { source, classify }, { stepMs: 5_000, signal: controller.signal });
+
+    await expect(scan).rejects.toBeInstanceOf(ScanCancelledError);
   });
 
   it("DET-08: reports each segment as soon as both its ends are known", async () => {

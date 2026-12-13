@@ -79,6 +79,60 @@ describe("FFmpeg frame source", () => {
     expect(frames.map((f) => f.timeMs)).toEqual([1_000, 1_033]);
   });
 
+  it("returns the frames for many times at once, in the order asked, as one call each would", async () => {
+    const results = await createFrameSource(tools).framesAt(fixture, [
+      { timeMs: 410, height: H, count: 2 },
+      { timeMs: 0, height: H, count: 2 },
+      { timeMs: 1_160, height: H, count: 2 }, // the last frame: there is no next one
+      { timeMs: 400, height: H, count: 1 },
+    ]);
+
+    expect(results.map((frames) => frames.map((f) => f.timeMs))).toEqual([[440, 480], [0, 40], [1_160], [400]]);
+    expect(results.map((frames) => frames.map((f) => f.data))).toEqual([
+      [truth[11], truth[12]],
+      [truth[0], truth[1]],
+      [truth[29]],
+      [truth[10]],
+    ]);
+  });
+
+  it("keeps every frame of a batch when frames are a millisecond apart (variable frame rate DVR files)", async () => {
+    // frames 0-2 are 1 ms apart, then 40 ms: FFmpeg's constant-rate output would drop two of them
+    const vfr = path.join(dir, "vfr.mkv");
+    const made = spawnSync(tools.ffmpeg, [
+      "-v", "error", "-y", "-f", "lavfi", "-i", `nullsrc=s=${W}x${H}:r=${FPS}:d=1,geq=lum='N*8':cb=128:cr=128`,
+      "-vf", "settb=1/1000,setpts='if(lt(N,3),N*0.001,N*0.04)/TB'", "-fps_mode", "passthrough",
+      "-enc_time_base", "1:1000", "-c:v", "mpeg4", "-q:v", "2", "-g", "10", "-sc_threshold", "1000000000", vfr,
+    ]);
+    if (made.status !== 0) throw new Error(`could not make ${vfr}: ${made.stderr}`);
+    const decoded = spawnSync(tools.ffmpeg, ["-v", "error", "-i", vfr, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { maxBuffer: 1 << 26 });
+    const frame = (k: number): Uint8Array => new Uint8Array(decoded.stdout.subarray(k * W * H * 3, (k + 1) * W * H * 3));
+
+    const results = await createFrameSource(tools).framesAt(vfr, [
+      { timeMs: 0, height: H, count: 2 },
+      { timeMs: 400, height: H, count: 2 },
+    ]);
+
+    expect(results.map((frames) => frames.map((f) => f.timeMs))).toEqual([[0, 1], [400, 440]]);
+    expect(results.map((frames) => frames.map((f) => f.data))).toEqual([[frame(0), frame(1)], [frame(10), frame(11)]]);
+  });
+
+  it("DET-02: drops the frame a seek lands on too early, for each time in a batch (30 fps AVI)", async () => {
+    const avi = path.join(dir, "batch.avi");
+    const made = spawnSync(tools.ffmpeg, [
+      "-v", "error", "-y", "-f", "lavfi", "-i", `nullsrc=s=${W}x${H}:r=30:d=2,geq=lum='N*8':cb=128:cr=128`,
+      "-c:v", "mjpeg", "-q:v", "2", avi,
+    ]);
+    if (made.status !== 0) throw new Error(`could not make ${avi}: ${made.stderr}`);
+
+    const results = await createFrameSource(tools).framesAt(avi, [
+      { timeMs: 983, height: H, count: 2 },
+      { timeMs: 0, height: H, count: 2 },
+    ]);
+
+    expect(results.map((frames) => frames.map((f) => f.timeMs))).toEqual([[1_000, 1_033], [0, 33]]);
+  });
+
   it("CLS-01: scales to the requested height, keeping the aspect ratio", async () => {
     const [frame] = await createFrameSource(tools).frames(fixture, { timeMs: 0, height: 24, count: 1 });
 

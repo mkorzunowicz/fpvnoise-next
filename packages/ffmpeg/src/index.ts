@@ -87,38 +87,54 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
     };
   };
 
-  return {
-    probe: async (uri, signal) => (await probeOnce(uri, signal)).media,
+  /**
+   * Frames for many times in one FFmpeg run, which costs one process start instead of one each.
+   * Each request is its own input (-ss before -i seeks fast, then decodes up to the exact frame;
+   * -copyts keeps real timestamps) and its own chain, which logs each frame's real time with
+   * showinfo; concat then writes the chains out in request order. `concat` needs one frame size,
+   * so requests of different heights run separately.
+   */
+  const framesAt = async (uri: string, requests: readonly FrameRequest[], signal?: CancelSignal): Promise<RgbFrame[][]> => {
+    const results: RgbFrame[][] = requests.map(() => []);
+    for (const height of new Set(requests.map((r) => r.height))) {
+      const group = requests.flatMap((request, i) => (request.height === height ? [{ request, i }] : []));
+      const frames = await framesAtOneHeight(uri, group.map((g) => g.request), signal);
+      group.forEach((g, k) => (results[g.i] = frames[k] ?? []));
+    }
+    return results;
+  };
 
-    frames: async (uri: string, request: FrameRequest, signal?: CancelSignal): Promise<RgbFrame[]> => {
-      const { startMs } = await probeOnce(uri, signal);
-      // -ss before -i seeks fast, then decodes up to the exact frame; -copyts keeps real timestamps
-      const { stdout, stderr } = await run(
-        tools.ffmpeg,
-        [
-          "-hide_banner", "-nostdin", "-loglevel", "info",
-          "-copyts", "-ss", seconds(request.timeMs + startMs), "-i", uri,
-          // one more than asked: a seek can land a frame early (below), and that frame is dropped
-          "-frames:v", String(request.count + 1),
-          "-vf", `scale=-2:${request.height}:flags=area,showinfo`,
-          "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
-        ],
-        uri,
-        signal,
-      );
-      const infos = stderr
-        .split(/\r?\n/)
-        .filter((line) => line.includes("Parsed_showinfo") && line.includes("pts_time:"))
-        .map((line) => {
-          const time = /pts_time:\s*([-\d.]+)/.exec(line)?.[1];
-          const size = /\bs:(\d+)x(\d+)/.exec(line);
-          return { timeMs: Math.round(Number(time) * 1000) - startMs, width: Number(size?.[1]), height: Number(size?.[2]) };
-        });
+  const framesAtOneHeight = async (uri: string, requests: FrameRequest[], signal?: CancelSignal): Promise<RgbFrame[][]> => {
+    const { startMs } = await probeOnce(uri, signal);
+    const args = ["-hide_banner", "-nostdin", "-loglevel", "info", "-copyts"];
+    for (const r of requests) args.push("-ss", seconds(r.timeMs + startMs), "-i", uri);
+    // per request: one frame more than asked (a seek can land a frame early, dropped below)
+    const chains = requests.map(
+      (r, i) => `[${i}:v]trim=end_frame=${r.count + 1},scale=-2:${r.height}:flags=area,showinfo,setpts=PTS-STARTPTS[v${i}]`,
+    );
+    const joined = `${requests.map((_, i) => `[v${i}]`).join("")}concat=n=${requests.length}:v=1:a=0[out]`;
+    // passthrough: the default constant-rate output drops frames that sit closer than its rate
+    // (variable frame rate DVR files), and the frames below are matched to the log by order
+    args.push("-filter_complex", `${chains.join(";")};${joined}`, "-map", "[out]", "-fps_mode", "passthrough");
+    args.push("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1");
+    const { stdout, stderr } = await run(tools.ffmpeg, args, uri, signal);
+
+    // showinfo of chain i is filter 4i+2 of the graph (trim, scale, showinfo, setpts per chain)
+    const infos: Array<Array<{ timeMs: number; width: number; height: number }>> = requests.map(() => []);
+    for (const line of stderr.split(/\r?\n/)) {
+      const filter = /Parsed_showinfo_(\d+)/.exec(line)?.[1];
+      const time = /pts_time:\s*([-\d.]+)/.exec(line)?.[1];
+      const size = /\bs:(\d+)x(\d+)/.exec(line);
+      if (filter === undefined || time === undefined) continue;
+      infos[(Number(filter) - 2) / 4]?.push({ timeMs: Math.round(Number(time) * 1000) - startMs, width: Number(size?.[1]), height: Number(size?.[2]) });
+    }
+    const logged = infos.flat().reduce((sum, info) => sum + info.width * info.height * 3, 0);
+    if (logged !== stdout.length) throw new FfmpegError(`FFmpeg logged ${logged} bytes of frames but wrote ${stdout.length} for ${uri} at ${requests.map((r) => r.timeMs).join(", ")} ms`);
+    let offset = 0;
+    return requests.map((request, i) => {
       const frames: RgbFrame[] = [];
-      let offset = 0;
-      for (const info of infos) {
+      for (const info of infos[i] ?? []) {
         const bytes = info.width * info.height * 3;
-        if (!bytes || offset + bytes > stdout.length) break;
         frames.push({ ...info, data: new Uint8Array(stdout.subarray(offset, offset + bytes)) });
         offset += bytes;
       }
@@ -127,7 +143,18 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
       const wanted = frames.filter((f) => f.timeMs >= request.timeMs).slice(0, request.count);
       if (wanted.length === 0) throw new FfmpegError(`no frame at ${request.timeMs} ms in ${uri}`);
       return wanted;
+    });
+  };
+
+  return {
+    probe: async (uri, signal) => (await probeOnce(uri, signal)).media,
+
+    frames: async (uri, request, signal) => {
+      const [frames] = await framesAt(uri, [request], signal);
+      return frames ?? [];
     },
+
+    framesAt,
 
     keyframes: async (uri, fromMs, toMs, signal) => {
       const { startMs } = await probeOnce(uri, signal);

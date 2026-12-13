@@ -4,7 +4,7 @@ import type { EncodeOptions, OutputFile } from "../model.js";
 import { LINK_SIMILARITY } from "../link/index.js";
 import type { Cutter, FrameSource } from "../ports.js";
 import { CLASSIFIER_FRAME_HEIGHT, DEFAULT_POST_PROCESS, ScanCancelledError } from "../scan/index.js";
-import { fakeVideo } from "../testing/fakeVideo.js";
+import { fakeVideo, sourceWith } from "../testing/fakeVideo.js";
 import { createEngine, loadDetector } from "./index.js";
 
 const FIVE_MINUTES = 300_000;
@@ -101,14 +101,14 @@ describe("createEngine (ADR 0006)", () => {
     const scene = (seed: number): Uint8Array => Uint8Array.from({ length: 16 * 12 * 3 }, (_, i) => (Math.floor(i / 3) * seed) % 251);
     const pictures: Record<string, Uint8Array> = { "A.mp4": scene(13), "B.mp4": scene(13), "C.mp4": scene(101) };
     const asked: string[] = [];
-    const source: FrameSource = {
+    const source: FrameSource = sourceWith({
       probe: async () => ({ durationMs: 20_000, frameDurationMs: 1000 / 30, width: 16, height: 12, fps: 30, codec: "h264", container: "mp4" }),
       frames: async (uri, request) => {
         asked.push(`${uri}@${request.timeMs}h${request.height}`);
         return [{ timeMs: request.timeMs, width: 16, height: 12, data: pictures[uri] as Uint8Array }];
       },
       keyframes: async () => [],
-    };
+    });
     const engine = createEngine({ source, cutter: recordingCutter() }, { classify: async () => ({ label: "clean", pNoise: 0, stage: "features" }), version: "v" });
 
     expect(await engine.continuity("A.mp4", "B.mp4")).toBeCloseTo(1, 6);

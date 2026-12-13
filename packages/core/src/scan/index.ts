@@ -3,10 +3,13 @@
  * neighbouring samples that disagree, down to one frame. Spec: docs/specs/02-detection.md.
  */
 import type { FrameLabel, FrameVerdict, MediaInfo, ScanInfo, Timeline } from "../model.js";
-import type { CancelSignal, FrameSource, RgbFrame } from "../ports.js";
+import type { CancelSignal, FrameRequest, FrameSource, RgbFrame } from "../ports.js";
 
 /** Frames are delivered at this height for the classifier. CLS-01. */
 export const CLASSIFIER_FRAME_HEIGHT = 480;
+
+/** Coarse samples asked for at once: a batch holds `count` frames per sample (about 1 MB each at 480p) until each is judged. */
+const COARSE_BATCH = 16;
 
 export interface ScanDeps {
   source: FrameSource;
@@ -72,14 +75,27 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
   const verdicts: ScanVerdict[] = [];
   const segments: RawSegment[] = [];
 
-  const sample = async (timeMs: number): Promise<Sample> => {
+  const request = (timeMs: number): FrameRequest => ({ timeMs, height: CLASSIFIER_FRAME_HEIGHT, count: 2 });
+
+  const judge = async (timeMs: number, frames: RgbFrame[]): Promise<Sample> => {
     if (signal?.aborted) throw new ScanCancelledError(uri);
-    const frames = await source.frames(uri, { timeMs, height: CLASSIFIER_FRAME_HEIGHT, count: 2 }, signal);
     const frame = frames[0];
     if (!frame) throw new Error(`no frame at ${timeMs} ms in ${uri}`);
     const verdict = await classify(frames, signal);
     verdicts.push({ timeMs: frame.timeMs, label: verdict.label, pNoise: verdict.pNoise });
     return { timeMs: frame.timeMs, kept: isKept(verdict.label) };
+  };
+
+  const sample = async (timeMs: number): Promise<Sample> => {
+    if (signal?.aborted) throw new ScanCancelledError(uri);
+    return judge(timeMs, await source.frames(uri, request(timeMs), signal));
+  };
+
+  /** The frames of a batch of coarse samples. Its rejection is handled where it is awaited. */
+  const fetchBatch = (times: readonly number[]): Promise<RgbFrame[][]> => {
+    const frames = source.framesAt(uri, times.map(request), signal);
+    frames.catch(() => undefined);
+    return frames;
   };
 
   /** First frame after `from` whose state is `to`'s, assuming one change between them. */
@@ -111,25 +127,43 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
   for (let t = 0; t < lastFrameMs; t += stepMs) times.push(t);
   times.push(lastFrameMs);
 
+  // the coarse samples come in batches (one process per batch on desktop); the next batch is
+  // fetched while this one is classified and bisected
+  const batches: number[][] = [];
+  for (let i = 0; i < times.length; i += COARSE_BATCH) batches.push(times.slice(i, i + COARSE_BATCH));
+
   let prev: Sample | null = null;
   let keptSince: number | null = null;
-  for (const t of times) {
-    const next = await sample(t);
-    if (prev === null) {
-      if (next.kept) keptSince = 0;
-    } else if (next.timeMs === prev.timeMs) {
-      continue;
-    } else if (next.kept !== prev.kept) {
-      const boundaryMs = await bisect(prev, next);
-      if (next.kept) {
-        keptSince = boundaryMs;
-      } else if (keptSince !== null) {
-        keep({ startMs: keptSince, endMs: boundaryMs });
-        keptSince = null;
-      }
+  let pending = fetchBatch(batches[0] ?? []);
+  for (const [b, batch] of batches.entries()) {
+    let frames: RgbFrame[][];
+    try {
+      frames = await pending;
+    } catch (e) {
+      if (signal?.aborted) throw new ScanCancelledError(uri);
+      throw e;
     }
-    onProgress?.({ phase: "coarse", doneMs: next.timeMs, durationMs });
-    prev = next;
+    const following = batches[b + 1];
+    if (following) pending = fetchBatch(following);
+    for (const [i, t] of batch.entries()) {
+      const next = await judge(t, frames[i] ?? []);
+      frames[i] = []; // judged: let its frames go (they are large)
+      if (prev === null) {
+        if (next.kept) keptSince = 0;
+      } else if (next.timeMs === prev.timeMs) {
+        continue;
+      } else if (next.kept !== prev.kept) {
+        const boundaryMs = await bisect(prev, next);
+        if (next.kept) {
+          keptSince = boundaryMs;
+        } else if (keptSince !== null) {
+          keep({ startMs: keptSince, endMs: boundaryMs });
+          keptSince = null;
+        }
+      }
+      onProgress?.({ phase: "coarse", doneMs: next.timeMs, durationMs });
+      prev = next;
+    }
   }
   if (keptSince !== null) keep({ startMs: keptSince, endMs: durationMs });
   onProgress?.({ phase: "coarse", doneMs: durationMs, durationMs });

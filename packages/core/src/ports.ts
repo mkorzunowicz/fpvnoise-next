@@ -35,6 +35,12 @@ export interface FrameSource {
   probe(uri: string, signal?: CancelSignal): Promise<MediaInfo>;
   /** Frames starting at the first frame whose time is >= request.timeMs. */
   frames(uri: string, request: FrameRequest, signal?: CancelSignal): Promise<RgbFrame[]>;
+  /**
+   * Frames for several times of one video: one result per request, in order, each exactly what
+   * `frames` gives for it; when one time has no frame, the whole call rejects. Cheaper than one call each
+   * where opening the video costs (a process per call on desktop).
+   */
+  framesAt(uri: string, requests: readonly FrameRequest[], signal?: CancelSignal): Promise<RgbFrame[][]>;
   /** Keyframe times in [fromMs, toMs], used to place stream-copy cuts. OUT-08. */
   keyframes(uri: string, fromMs: number, toMs: number, signal?: CancelSignal): Promise<number[]>;
 }
