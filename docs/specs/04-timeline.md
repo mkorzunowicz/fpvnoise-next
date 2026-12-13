@@ -43,5 +43,8 @@ These are core functions. The UI only maps gestures to them.
   a marker when the video links to the next one (and from the previous one): a tab beside each end of
   the track naming that video, which opens it. A join to check (LNK-06) has a dashed amber tab with
   "?". Previous and next buttons beside the timeline step through the library.
-- **TL-08** `done` It SHOULD show `pNoise` from the scan as a thin heat strip under the segments, so the
-  user can see where detection was unsure.
+- **TL-08** `done` It SHOULD show the scan's verdicts as a thin strip above the segments, so the user can
+  see what was judged where and where detection was unsure: clean, breakup and cut frames in their own
+  colours, kept frames that nearly got cut (DET-14) outlined, a legend under the timeline, and each mark's
+  time, verdict, `pNoise` and deciding stage on hover. (A `pNoise` heat strip was the first idea; the
+  user chose verdict colours with outlined near-misses from a mockup.)

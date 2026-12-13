@@ -1,6 +1,6 @@
-import { bitrateMbps, filterVideos, formatBytes, HIGH_BITRATE_MBPS, type VideoView } from "@fpvnoise/library-store";
+import { clock, bitrateMbps, filterVideos, formatBytes, HIGH_BITRATE_MBPS, type VideoView } from "@fpvnoise/library-store";
 import { useEffect, useRef, useState } from "react";
-import { clock, fileName, joinCheckText } from "../format.js";
+import { fileName, joinCheckText } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { Thumb } from "./Thumb.js";
 
@@ -116,7 +116,7 @@ export function LibraryPanel() {
                     <div className="meta err" title={v.error}>{v.error}</div>
                   ) : v.media ? (
                     <div className="meta">
-                      {codecName(v.media.codec)} · {v.media.width}×{v.media.height} · {Math.round(v.media.fps)} fps · {durationMs ? clock(durationMs, false) : "–"}
+                      {codecName(v.media.codec)} · {v.media.width}×{v.media.height} · {Math.round(v.media.fps)} fps · {durationMs ? clock(durationMs, 0) : "–"}
                     </div>
                   ) : null}
                   <div className="meta">
@@ -129,7 +129,7 @@ export function LibraryPanel() {
                           </span>
                         </>
                     ) : null}
-                    {t ? ` · cuts ${clock(durationMs - keptMs, false)}` : ""}
+                    {t ? ` · cuts ${clock(durationMs - keptMs, 0)}` : ""}
                   </div>
                 </div>
                 <button

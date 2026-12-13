@@ -12,8 +12,13 @@ export const CLASSIFIER_FRAME_HEIGHT = 480;
 /** Coarse samples asked for at once: a batch holds `count` frames per sample (about 1 MB each at 480p) until each is judged. */
 const COARSE_BATCH = 16;
 
-/** DET-14: a kept sample at or above this pNoise is suspicious, and the scan looks closer around it. */
+const isKept = (label: FrameLabel): boolean => label === "clean" || label === "breakup";
+
 const SUSPICIOUS_P_NOISE = 0.5;
+
+/** DET-14: kept, but with pNoise of 0.5 or more: the scan looks closer around it, and TL-08 outlines it. */
+export const isSuspicious = (verdict: Pick<FrameVerdict, "label" | "pNoise">): boolean =>
+  isKept(verdict.label) && verdict.pNoise >= SUSPICIOUS_P_NOISE;
 /** DET-14: the closer look samples every `stepMs / CLOSER_DIVISOR`. */
 const CLOSER_DIVISOR = 5;
 
@@ -56,6 +61,7 @@ export interface ScanVerdict {
   timeMs: number;
   label: FrameLabel;
   pNoise: number;
+  stage: FrameVerdict["stage"];
 }
 
 export interface ScanResult {
@@ -73,8 +79,6 @@ interface Sample {
   suspicious: boolean;
 }
 
-const isKept = (label: FrameLabel): boolean => label === "clean" || label === "breakup";
-
 export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOptions): Promise<ScanResult> {
   const { source, classify } = deps;
   const { stepMs, signal, onProgress, onSegment } = options;
@@ -90,9 +94,8 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
     const frame = frames[0];
     if (!frame) throw new Error(`no frame at ${timeMs} ms in ${uri}`);
     const verdict = await classify(frames, signal);
-    verdicts.push({ timeMs: frame.timeMs, label: verdict.label, pNoise: verdict.pNoise });
-    const kept = isKept(verdict.label);
-    return { timeMs: frame.timeMs, kept, suspicious: kept && verdict.pNoise >= SUSPICIOUS_P_NOISE };
+    verdicts.push({ timeMs: frame.timeMs, label: verdict.label, pNoise: verdict.pNoise, stage: verdict.stage });
+    return { timeMs: frame.timeMs, kept: isKept(verdict.label), suspicious: isSuspicious(verdict) };
   };
 
   const sample = async (timeMs: number): Promise<Sample> => {
