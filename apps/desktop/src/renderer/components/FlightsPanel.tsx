@@ -1,6 +1,6 @@
 import type { OutputFile } from "@fpvnoise/core";
-import type { VideoView } from "@fpvnoise/library-store";
-import { clock, fileName, joinCheckText } from "../format.js";
+import { clock, type VideoView } from "@fpvnoise/library-store";
+import { fileName, joinCheckText } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { WorkPanel } from "./WorkPanel.js";
 
@@ -42,7 +42,7 @@ export function FlightsPanel({ video }: { video: VideoView | null }) {
                     />
                     <b>Flight {i + 1}</b>
                   </label>
-                  <span className={f.skipped ? "muted" : "ok"}>{f.skipped ? "left out" : clock(lengthOf(f), false)}</span>
+                  <span className={f.skipped ? "muted" : "ok"}>{f.skipped ? "left out" : clock(lengthOf(f), 0)}</span>
                 </div>
                 {f.parts.map((p) => (
                   <div className="row muted mono" key={`${p.source}@${p.startMs}`}>

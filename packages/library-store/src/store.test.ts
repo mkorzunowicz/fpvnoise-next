@@ -84,7 +84,7 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
         raw: (v.kept ?? [[0, v.durationMs]]).map(([startMs, endMs]) => ({ startMs, endMs })),
       };
       o.onProgress?.({ phase: "refine", doneMs: v.durationMs, durationMs: v.durationMs });
-      return { media: media(v.durationMs, v.recordedAt), timeline, raw: [], verdicts: [{ timeMs: 0, label: "clean", pNoise: 0.01 }] };
+      return { media: media(v.durationMs, v.recordedAt), timeline, raw: [], verdicts: [{ timeMs: 0, label: "clean", pNoise: 0.01, stage: "features" }] };
     },
     async save(file, o) {
       engine.overwrites.push(o.overwrite);

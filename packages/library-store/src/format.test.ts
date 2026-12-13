@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatSpan } from "./format.js";
+import { clock, formatBytes, formatSpan } from "./format.js";
 
 describe("OUT-13 report units", () => {
   it("sizes pick the unit by magnitude, with three significant digits", () => {
@@ -18,5 +18,17 @@ describe("OUT-13 report units", () => {
     expect(formatSpan(42_000)).toBe("42 s");
     expect(formatSpan(192_400)).toBe("3 min 12 s");
     expect(formatSpan(3_840_000)).toBe("1 h 04 min");
+  });
+});
+
+describe("clock", () => {
+  it("shows minutes and seconds, hours when there are any, and cuts the fraction to the digits asked", () => {
+    expect(clock(222_200)).toBe("3:42.200");
+    expect(clock(3_723_004)).toBe("1:02:03.004");
+    expect(clock(155_000, 1)).toBe("2:35.0");
+    expect(clock(155_190, 1)).toBe("2:35.1");
+    expect(clock(158_533, 0)).toBe("2:38");
+    expect(clock(3_665_000, 1)).toBe("1:01:05.0");
+    expect(clock(-5)).toBe("0:00.000");
   });
 });

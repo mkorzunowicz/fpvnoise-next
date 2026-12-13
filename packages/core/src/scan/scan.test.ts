@@ -172,15 +172,15 @@ describe("scanVideo", () => {
     ]);
   });
 
-  it("returns every classified frame in time order, for the confidence strip", async () => {
+  it("TL-08: returns every classified frame in time order, with what decided it", async () => {
     const video = fakeVideo({ durationMs: 20_000, ranges: [{ startMs: 8_000, endMs: 20_000, label: "noise" }] });
 
     const { verdicts } = await scanVideo("v.mp4", video, { stepMs: 5_000 });
 
     const times = verdicts.map((v) => v.timeMs);
     expect(times).toEqual([...times].sort((a, b) => a - b));
-    expect(verdicts[0]).toEqual({ timeMs: 0, label: "clean", pNoise: 0 });
-    expect(verdicts.at(-1)).toEqual({ timeMs: 19_960, label: "noise", pNoise: 1 });
+    expect(verdicts[0]).toEqual({ timeMs: 0, label: "clean", pNoise: 0, stage: "features" });
+    expect(verdicts.at(-1)).toEqual({ timeMs: 19_960, label: "noise", pNoise: 1, stage: "features" });
   });
 });
 

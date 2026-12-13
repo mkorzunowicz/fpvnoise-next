@@ -36,6 +36,7 @@ import {
 export * from "./geometry.js";
 export * from "./format.js";
 export * from "./list.js";
+export * from "./strip.js";
 
 export interface FileStat {
   sizeBytes: number;
