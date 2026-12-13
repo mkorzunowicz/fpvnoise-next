@@ -57,8 +57,10 @@ release published.
 
 ## Phase 5 — Web (planned)
 
-- Web adapters: WebCodecs + mp4box.js frame source, ffmpeg.wasm (LGPL build) cutter,
-  onnxruntime-web.
+- Web adapters: WebCodecs frame source, a cutter running the desktop cutter's `ffmpeg` arguments
+  through our LGPL libav.js build ([tools/libav-build](../tools/libav-build/README.md), ADR 0004),
+  onnxruntime-web. Chromium only (File System Access); the page points to the desktop app for
+  speed and the full feature set.
 - UI: the Expo app's web target (see the decision below) or the desktop React UI built for the
   browser.
 
