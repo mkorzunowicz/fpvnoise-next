@@ -5,6 +5,7 @@
  *   extract       pick videos from an archive, pre-label them with the stage 1 heuristic, extract sample frames
  *   review        rebuild review.html from samples.jsonl
  *   apply-review  fold corrections exported from review.html into samples.jsonl
+ *   set-split     move whole videos to another split (train, val, test)
  *
  * Source videos are only read, never written (AGENTS.md tripwire).
  */
@@ -259,7 +260,10 @@ async function extract(args: string[]): Promise<void> {
   for (const dir of ["labels", "prelabels", "samples", "frames"]) await mkdir(path.join(out, dir), { recursive: true });
 
   const videos = await selectVideos(tools, path.resolve(values.archive), Number(values["per-device"]));
-  const splits = assignSplits(videos.map((v) => ({ path: v.rel, source: v.device })));
+  const splits = assignSplits(
+    videos.map((v) => ({ path: v.rel, source: v.device })),
+    await previousSplits(out),
+  );
   await writeJson(
     path.join(out, "videos.json"),
     videos.map((v) => ({ id: v.id, video: v.rel, device: v.device, split: splits.get(v.rel), media: v.media })),
@@ -329,15 +333,68 @@ async function applyReview(args: string[]): Promise<void> {
   await writeOutputs(values.out, await collectSamples(values.out));
 }
 
+interface VideoEntry {
+  id: string;
+  video: string;
+  device: string;
+  split: Split;
+  media: MediaInfo;
+}
+
+/** Splits chosen by an earlier run or by set-split, keyed by the video's archive path (DS-04). */
+async function previousSplits(out: string): Promise<Map<string, Split>> {
+  const file = path.join(out, "videos.json");
+  if (!existsSync(file)) return new Map();
+  const entries = JSON.parse(await readFile(file, "utf8")) as VideoEntry[];
+  return new Map(entries.map((e) => [e.video, e.split]));
+}
+
+const SPLITS: readonly Split[] = ["train", "val", "test"];
+
+async function setSplit(args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { out: { type: "string" }, split: { type: "string" } },
+    allowPositionals: true,
+  });
+  const split = values.split as Split | undefined;
+  if (!values.out || !split || !SPLITS.includes(split) || positionals.length === 0) {
+    throw new Error("usage: set-split --out <dir> --split <train|val|test> <videoId>...");
+  }
+  const out = values.out;
+  const videosFile = path.join(out, "videos.json");
+  const entries = JSON.parse(await readFile(videosFile, "utf8")) as VideoEntry[];
+  const unknown = positionals.filter((id) => !entries.some((e) => e.id === id));
+  if (unknown.length) throw new Error(`no such video in ${videosFile}: ${unknown.join(", ")}`);
+
+  // the split lives in three places; change all of them, each through a temp file
+  const replace = async (file: string, text: string): Promise<void> => {
+    await writeFile(`${file}.tmp`, text);
+    await rename(`${file}.tmp`, file);
+  };
+  for (const id of positionals) {
+    const labelFile = path.join(out, "labels", `${id}.json`);
+    const label = JSON.parse(await readFile(labelFile, "utf8")) as { split: Split };
+    await replace(labelFile, `${JSON.stringify({ ...label, split }, null, 2)}\n`);
+    const samplesFile = path.join(out, "samples", `${id}.jsonl`);
+    const rows = (await readJsonl<SampleRecord>(samplesFile)).map((r) => ({ ...r, split }));
+    await replace(samplesFile, rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : ""));
+    log(`  ${id}: ${entries.find((e) => e.id === id)?.split} -> ${split}`);
+  }
+  const moved = new Set(positionals);
+  await replace(videosFile, `${JSON.stringify(entries.map((e) => (moved.has(e.id) ? { ...e, split } : e)), null, 2)}\n`);
+  await writeOutputs(out, await collectSamples(out));
+}
+
 function log(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
 const [command, ...rest] = process.argv.slice(2);
-const commands: Record<string, (args: string[]) => Promise<void>> = { extract, review, "apply-review": applyReview };
+const commands: Record<string, (args: string[]) => Promise<void>> = { extract, review, "apply-review": applyReview, "set-split": setSplit };
 const run = command ? commands[command] : undefined;
 if (!run) {
-  process.stderr.write("usage: fpvnoise-dataset <extract|review|apply-review> [options]\n");
+  process.stderr.write("usage: fpvnoise-dataset <extract|review|apply-review|set-split> [options]\n");
   process.exitCode = 2;
 } else {
   run(rest).catch((e: unknown) => {

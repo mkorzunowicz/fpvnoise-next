@@ -15,11 +15,19 @@ unpiped, or with `set -o pipefail`: `npm test | tail` reports tail's exit code, 
 reads as passing. Hand long runs to the `checks` agent so their output stays out of the chat.
 
 ## Tripwires
-Each is *condition → required action*.
+Each is *condition → required action*. Many are also rules in `docs/agents/rules.json`, which
+`als gate` applies at the moment they fire.
+- **Building or changing code** (a request, a spec or an issue) → the `implement` skill.
+- **Designing something together** (a plan, a feature, a design question the user wants to think
+  through) → offer the `grill-with-docs` skill: it records the decisions as glossary entries and
+  ADRs; decisions that become work go to the backlog.
+- **A bigger architectural decision** (a new module boundary, a cross-cutting refactor, where a
+  seam goes) → `codebase-design` for the words, `improve-codebase-architecture` to survey the
+  options before choosing.
 - **Backlog work** (adding, refining, closing an item) → GitHub issues in
   `mkorzunowicz/fpvnoise-next` through `gh`, labelled `backlog` (plus `status:ready` once specced);
   never a backlog file. Refinement answers go into the issue body under "Decisions".
-- **Opening a PR** → its description follows the `pr` skill. A PR for an issue names every issue it
+- **Opening a PR** → `code-review` first; its description follows the `pr` skill. A PR for an issue names every issue it
   finishes (`Closes #N`), or the merge leaves them open.
 - **Any git write** (commit, push, tag) → plain git, only when the user asked for it. Commit
   messages follow the `commit` skill.
@@ -40,16 +48,18 @@ Each is *condition → required action*.
   dependency of `packages/core` must also run in Node, browsers and Hermes.
 - **A word in the request matches no file, symbol or doc** → ask with your best readings ("Did you
   mean X?") before any development; one clear reading (an obvious typo) → proceed.
-- **A task ends after a check failed and you fixed it, you edited a file you had already committed,
-  you reverted, or the user corrected you** → the `after-action` skill.
+- **A lesson** (a check failed and you fixed it, you edited a file you had already committed, you
+  reverted, or the user corrected you) → the `retro` skill before you finish.
+- **Writing a doc an agent reads** (AGENTS.md, a skill, `docs/agents/`) → the `writing-for-agents`
+  skill.
 - **Code in `packages/core` needs something from the platform** (files, processes, DOM, Node APIs,
   timers beyond `Promise`) → extend a port in `packages/core/src/ports.ts`; never import it.
 - **Changing preprocessing, features, thresholds or the model** → report lost flight time and kept
   noise time on the test set before and after, run the golden fixtures, and bump
   `detectorVersion` ([ML guide](docs/agents/ml.md)).
 - **Bundling or calling FFmpeg differently** (a new build, a new flag set, loading its libraries) →
-  LGPL build as a separate process only ([ADR 0004](docs/adr/0004-license-mit-with-lgpl-ffmpeg.md));
-  ask before anything else.
+  LGPL build only: a separate process on desktop, the `tools/libav-build` wasm on the web
+  ([ADR 0004](docs/adr/0004-license-mit-with-lgpl-ffmpeg.md)); ask before anything else.
 - **Anything that writes, moves or deletes video files** → source videos are never touched, output
   goes through a temp file that is verified before rename (OUT-09, OUT-10); ask before any change
   to that rule.
@@ -90,9 +100,11 @@ change, state the assumption in one line, and carry on.
   exists.
 
 ## Secrets
-Secret-bearing files (`.env`, `.env.*`, `*.pem`, `*.p12`, `*.pfx`, code-signing certificates) and
-commands that print secrets (`env`, `printenv`) are off-limits unless the user explicitly asks. To
-check presence, ask the user to run a command reporting only `set`/`missing`.
+Secrets reach code through the environment (`.env`, the OS keychain, the CI secret store). To check
+whether one is set, ask the user to run a command that reports only `set` or `missing`; to show a
+file's shape, read its `.example`. Secret-bearing files (`.env`, `.env.*`, `*.pem`, `*.p12`,
+`*.pfx`, code-signing certificates) and commands that print secrets (`env`, `printenv`) are read
+only when the user explicitly asks.
 
 ## Commits
 - **Message** → the `commit` skill (Conventional Commits, a body saying why). Scopes are areas:
@@ -101,5 +113,7 @@ check presence, ask the user to run a command reporting only `set`/`missing`.
 
 ## Reporting back
 Terse; name the files you changed with one reason each; quote the key line of an error and say what
-it means. Last thing in every reply: a **TL;DR of at most two sentences** (what happened, what is
-left).
+it means. A reply whose turn filed a lesson (`als propose` or `als plus`) ends with a **Lessons**
+block just above the TL;DR, so the user can act on it: one line per lesson (rule id, proposed or
++1, the cause), then a link to `.agent/reports/als-knowledge.html` after `npx als knowledge`. Last
+thing in every reply: a **TL;DR of at most two sentences** (what happened, what is left).

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# electron-vite build output
+apps/desktop/out/
 *.tsbuildinfo
 coverage/
 .DS_Store
@@ -13,9 +15,16 @@ coverage/
 fixtures/video/
 datasets/
 *.onnx
+# a 304-byte test model for the runners (fpvtrain golden-runner)
+!packages/onnx-node/fixtures/runner-golden.onnx
 
 # als: session recordings and reports are local
 .agent/
 
 # local tool downloads (FFmpeg for development)
 .cache/
+
+# Python (tools/training)
+.venv/
+__pycache__/
+.pytest_cache/

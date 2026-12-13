@@ -1,0 +1,19 @@
+[
+  "avformat",
+  "avcodec",
+  "avfilter",
+  "cli",
+  "format-avi",
+  "format-mp4",
+  "format-webm",
+  "format-mpegts",
+  "demuxer-concat",
+  "parser-h264",
+  "parser-hevc",
+  "parser-mjpeg",
+  "parser-aac",
+  "parser-mpegaudio",
+  "bsf-extract_extradata",
+  "bsf-h264_mp4toannexb",
+  "bsf-hevc_mp4toannexb"
+]

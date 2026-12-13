@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "composite": false, "noEmit": true, "declaration": false, "declarationMap": false, "types": ["node"] },
+  "include": ["src/main", "src/preload", "src/worker", "src/shared", "electron.vite.config.ts"]
+}

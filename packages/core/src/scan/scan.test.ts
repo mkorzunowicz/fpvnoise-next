@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeVideo } from "../testing/fakeVideo.js";
 import { ScanCancelledError, scanVideo, type ScanProgress, type RawSegment } from "./index.js";
+import type { FrameRequest } from "../ports.js";
 
 const FIVE_MINUTES = 300_000;
 
@@ -71,6 +72,44 @@ describe("scanVideo", () => {
       { startMs: 0, endMs: 20_020 },
       { startMs: 40_007, endMs: 60_000 },
     ]);
+  });
+
+  it("DET-02: asks for frames only at integer milliseconds, the last one included (30 fps)", async () => {
+    const video = fakeVideo({ durationMs: 20_000, frameMs: 1000 / 30 });
+    const requested: number[] = [];
+    const source = {
+      ...video.source,
+      frames: async (uri: string, request: FrameRequest) => {
+        requested.push(request.timeMs);
+        return video.source.frames(uri, request);
+      },
+    };
+
+    await scanVideo("v.mp4", { source, classify: video.classify }, { stepMs: 5_000 });
+
+    expect(requested.filter((t) => !Number.isInteger(t))).toEqual([]);
+    // the last frame starts at 19_966.67 ms; a seek to 19_967 would land after it
+    expect(requested.at(-1)).toBe(19_966);
+  });
+
+  it("DET-02: finishes, within a frame of the boundary, when the source returns the frame showing at a time", async () => {
+    // FFmpeg on 30 fps AVI returns the frame on screen at the requested time, which can start before it
+    const frameMs = 1000 / 30;
+    const video = fakeVideo({ durationMs: 20_000, frameMs, ranges: [{ startMs: 0, endMs: 5_000, label: "noise" }] });
+    let requests = 0;
+    const source = {
+      ...video.source,
+      frames: async (uri: string, request: FrameRequest) => {
+        requests += 1;
+        if (requests > 1_000) throw new Error("the scan does not finish");
+        const showing = Math.round(Math.floor(request.timeMs / frameMs + 1e-9) * frameMs);
+        return video.source.frames(uri, { ...request, timeMs: showing });
+      },
+    };
+
+    const result = await scanVideo("v.mp4", { source, classify: video.classify }, { stepMs: 5_000 });
+
+    expect(result.segments).toEqual([{ startMs: 5_000, endMs: 20_000 }]);
   });
 
   it("returns every classified frame in time order, for the confidence strip", async () => {

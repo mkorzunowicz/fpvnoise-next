@@ -68,3 +68,13 @@ An interface the **Core** needs from a platform: frame source, CNN runner, cutte
 
 **Adapter**:
 One platform's implementation of a **Port**.
+
+**Engine**:
+The four coarse operations a UI asks of a platform: probe, scan, save, thumbnail. The **Core**
+builds one from the **Ports** (ADR 0006); the desktop app reaches it through IPC.
+_Avoid_: backend, service
+
+**Library store**:
+The **Library** plus the work on it (scans and saves in progress, undo, errors), observed by every
+UI through snapshots (ADR 0006).
+_Avoid_: app state, view model

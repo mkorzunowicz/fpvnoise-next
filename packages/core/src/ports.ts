@@ -2,7 +2,7 @@
  * What each platform implements for the core. Spec: docs/specs/10-platform-adapters.md.
  * The video player is deliberately not a port: detection never drives the UI player.
  */
-import type { MediaInfo, OutputFile } from "./model.js";
+import type { EncodeOptions, MediaInfo, OutputFile, VideoCodec } from "./model.js";
 
 /**
  * The part of `AbortSignal` the core relies on. Declared here because the core compiles without
@@ -48,7 +48,7 @@ export interface Tensor {
 /** Runs the stage 2 ONNX model. Preprocessing happens in the core, not here. CLS-04, CLS-08. */
 export interface CnnRunner {
   load(model: Uint8Array | string): Promise<void>;
-  /** Returns logits, shape [batch, 4] in label order clean, breakup, noise, blank. */
+  /** Returns softmax probabilities, shape [batch, 4] in label order clean, breakup, noise, blank (stage2.onnx includes the softmax). */
   run(input: Tensor, signal?: CancelSignal): Promise<Tensor>;
   dispose(): Promise<void>;
 }
@@ -59,11 +59,16 @@ export interface CutProgress {
   totalMs: number;
 }
 
-/** Writes one output file by stream copy. Must follow OUT-06…OUT-11 (temp file, verify, rename). */
+/**
+ * Writes one output file, by stream copy unless `encode` is given (OUT-15). Must follow OUT-06…OUT-11
+ * (temp file, verify, rename).
+ */
 export interface Cutter {
   write(
     file: OutputFile,
-    options: { overwrite: boolean; onProgress?: (p: CutProgress) => void },
+    options: { overwrite: boolean; encode?: EncodeOptions; onProgress?: (p: CutProgress) => void },
     signal?: CancelSignal,
   ): Promise<{ path: string; sizeBytes: number; durationMs: number }>;
+  /** OUT-15: the encoder that works on this machine for each codec, by name; a codec with none is left out. */
+  encoders(signal?: CancelSignal): Promise<Partial<Record<VideoCodec, string>>>;
 }

@@ -44,6 +44,13 @@ phase 2; until `tools/training/` exists, the dataset and eval set below are the 
 - Seeds fixed and logged for training and for the dataset split.
 - Users' videos never go into fixtures, logs or issues without their explicit consent (DS-11).
 
+## Exporting the model
+- Compare every ONNX export with PyTorch through onnxruntime on real crops before it ships
+  (`fpvtrain stage2` refuses a difference over 1e-4). Under torch 2.14 the legacy exporter
+  (`dynamo=False`) wrote a valid-looking graph whose output ignored its input.
+- A random-init model is a poor parity check: its outputs barely vary, so a broken graph can look
+  close. The tests use one, but the real check runs on the trained model.
+
 ## Running the model
 - Load the ONNX session once per process and reuse it; a scan calls it hundreds of times.
 - Inference never runs on a UI thread. In Electron that means the scan worker (see the

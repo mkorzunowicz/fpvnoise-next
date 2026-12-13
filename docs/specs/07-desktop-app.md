@@ -26,12 +26,12 @@ timeline under the player, controls.
 
 ## Playback
 
-- **APP-01** Playback uses the platform's own video element. Detection never uses the player
+- **APP-01** `done` Playback uses the platform's own video element. Detection never uses the player
   ([10](10-platform-adapters.md)).
-- **APP-02** Videos the player cannot play (some AVI/MJPEG DVR files in Chromium) are played from a
+- **APP-02** `done` Videos the player cannot play (some AVI/MJPEG DVR files in Chromium) are played from a
   low-resolution preview copy made by FFmpeg on demand and cached. Detection and output always use
   the original.
-- **APP-03** Frame stepping (← →) moves by one frame duration as reported by the probe.
+- **APP-03** `done` Frame stepping (← →) moves by one frame duration as reported by the probe.
 
 ## Keyboard shortcuts
 
@@ -46,17 +46,18 @@ timeline under the player, controls.
 | [ / ] | Set start / end of the segment under the playhead |
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo / redo timeline edit |
 
-- **APP-04** Shortcuts do not fire while a text field has focus.
+- **APP-04** `done` Shortcuts do not fire while a text field has focus.
 
 ## Batch work and feedback
 
-- **APP-05** Long work (scan all, output all) runs in the background. The UI stays responsive, shows
+- **APP-05** `done` Long work (scan all, output all) runs in the background. The UI stays responsive, shows
   overall and per-video progress, and has one Cancel action that always works. (In v1, Stop did not
   cancel a batch output.)
-- **APP-06** Errors are listed per video in a panel, not as modal dialogs.
+- **APP-06** `done` Errors are listed per video in a panel, not as modal dialogs.
 
 ## Settings
 
-- **APP-07** Settings persist between runs (v1's README listed this as a TODO).
-- **APP-08** Settings: step, min segment, bridge gap, padding, auto-link, output folder, output name
-  pattern, overwrite policy, concurrency.
+- **APP-07** `done` Settings persist between runs (v1's README listed this as a TODO).
+- **APP-08** `partial: no concurrency setting yet (DET-11)` Settings: step, min segment, bridge gap,
+  padding, auto-link, output folder, output name pattern, overwrite policy, concurrency. Re-encoding
+  (OUT-15) has its own panel, opened from the top bar, which shows the current choice.

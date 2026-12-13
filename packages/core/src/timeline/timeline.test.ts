@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Timeline } from "../model.js";
-import { addSegment, deleteSegment, mergeWithNext, moveEnd, moveStart, splitSegment } from "./index.js";
+import { addSegment, deleteSegment, mergeWithNext, moveEnd, moveStart, setSkipped, splitSegment } from "./index.js";
 
 /** 25 fps: one frame is 40 ms. */
 const FRAME_MS = 40;
@@ -106,6 +106,22 @@ describe("addSegment", () => {
     expect(addSegment(t, 5_000, FRAME_MS)).toBeNull();
     expect(addSegment(t, 10_000, FRAME_MS)).toBeNull();
     expect(addSegment(t, 60_000, FRAME_MS)).toBeNull();
+  });
+});
+
+describe("setSkipped (OUT-18)", () => {
+  it("marks a segment left out of saving and back, without marking the timeline edited", () => {
+    const t = detected([0, 10_000], [20_000, 30_000]);
+    const skipped = setSkipped(t, 1, true);
+    expect(skipped.segments[1]).toEqual({ startMs: 20_000, endMs: 30_000, origin: "detected", skip: true });
+    expect(skipped.edited).toBe(false);
+    expect(setSkipped(skipped, 1, false).segments[1]).toEqual({ startMs: 20_000, endMs: 30_000, origin: "detected" });
+    expect(() => setSkipped(t, 5, true)).toThrow(RangeError);
+  });
+
+  it("a moved edge keeps the choice", () => {
+    const t = setSkipped(detected([0, 10_000], [20_000, 30_000]), 1, true);
+    expect(moveEnd(t, 1, 32_000, FRAME_MS).segments[1]?.skip).toBe(true);
   });
 });
 

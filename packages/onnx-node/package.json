@@ -1,0 +1,23 @@
+{
+  "name": "@fpvnoise/onnx-node",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CnnRunner for @fpvnoise/core on Node and Electron, with onnxruntime-node (CLS-08).",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@fpvnoise/core": "0.0.0",
+    "onnxruntime-node": "1.31.1"
+  }
+}

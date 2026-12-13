@@ -1,0 +1,28 @@
+{
+  "note": "Written by `python -m fpvtrain golden-runner` (tools/training): runner-golden.onnx and what Python's onnxruntime returns for the crops of the crops-golden frame (CLS-12).",
+  "frame": {
+    "width": 640,
+    "height": 480,
+    "formula": "(x * 7 + y * 13 + c * 61) % 256"
+  },
+  "probs": [
+    [
+      0.1918022,
+      0.1318436,
+      0.3598675,
+      0.3164867
+    ],
+    [
+      0.1917126,
+      0.131741,
+      0.3597399,
+      0.3168065
+    ],
+    [
+      0.1919487,
+      0.1318401,
+      0.3595598,
+      0.3166514
+    ]
+  ]
+}

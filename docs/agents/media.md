@@ -1,7 +1,7 @@
 # Media adapters (FFmpeg and platform media APIs)
 
 Hazards in the code that decodes frames and cuts files: `packages/ffmpeg/` (Node, shared by the
-CLI, desktop app and dataset tools), and later the web (WebCodecs, ffmpeg.wasm) and the mobile
+CLI, desktop app and dataset tools), and later the web (WebCodecs, our LGPL libav.js build in `tools/libav-build`) and the mobile
 native modules under `apps/<name>/src/adapters/`.
 Spec: [10-platform-adapters](../specs/10-platform-adapters.md) and [06-output](../specs/06-output.md).
 Every line here is a v1 bug, a spec rule, or something learned building the adapter.
@@ -36,9 +36,10 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
 - In concat list files, escape single quotes in paths (`'` becomes `'\''`).
 
 ## Licensing
-- Bundle only an **LGPL** FFmpeg build, run as a separate process (ADR 0004). A GPL build, or
-  loading the FFmpeg libraries into the app process, changes the whole project's licence
-  obligations: ask before either.
+- Bundle only an **LGPL** FFmpeg build (ADR 0004): on desktop a separate process; on the web the
+  `tools/libav-build` wasm, loaded as its own replaceable file. A GPL build, or linking FFmpeg
+  into the app's own code or bundle, changes the whole project's licence obligations: ask before
+  either. After changing `tools/libav-build`, run its `verify.mjs`.
 
 ## Learned building packages/ffmpeg
 - The real time of a returned frame comes from the `showinfo` filter's `pts_time` with `-copyts`;
@@ -47,6 +48,20 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
   `-skip_frame nokey`, which some decoders ignore (mpeg4 returned every frame).
 - A contact sheet made with the `fps` filter does not show the frame at exactly that time. To
   check what the adapter returns, write its frames out and look at them.
+
+## Learned in the Chromium spike (web adapters)
+Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 0004.
+- Run libav.js in its default mode (it starts its own worker). Its direct mode (`noworker`)
+  crashed the tab inside a module worker.
+- In a worker, set `onmessage` before any top-level `await`; a message sent while the module is
+  still awaiting is lost, and the page died.
+- Close every `VideoFrame` as soon as the decoder hands it over: convert the frames you want in the
+  output callback. Holding ~15 open crashed the tab.
+- Take colour range and matrix from the stream (the H.264/HEVC SPS VUI; JPEG is full-range BT.601),
+  never from `VideoFrame.colorSpace`: Chrome reported "limited BT.709" for a full-range BT.601
+  stream, and libav.js leaves them unset without a decoder. Convert YUV to RGB in our code
+  (`copyTo`), not through a canvas: that gave FFmpeg's pixels exactly; the canvas was up to 20 off.
+- Still open: scaling sources above 480p so the pixels match FFmpeg's `scale=…:flags=area`.
 
 ## Testing
 - Adapter tests generate their fixture with FFmpeg (`lavfi` with `geq=lum='N*8'`, so brightness

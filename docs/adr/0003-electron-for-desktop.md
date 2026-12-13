@@ -1,6 +1,6 @@
 # ADR 0003 — Electron for the desktop app
 
-**Status:** proposed (decide at the start of phase 4)
+**Status:** accepted (2026-12-10, at the start of the desktop app)
 
 ## Context
 
@@ -16,7 +16,7 @@ The desktop app needs a UI on Windows, macOS and Linux that can run the Node ada
 | App size | ~100–150 MB | ~10–20 MB (plus FFmpeg) |
 | Auto-update, signing | Mature (electron-builder) | Built in |
 
-## Decision (proposed)
+## Decision
 
 Electron. It reuses the CLI's adapters unchanged and gives the same playback behaviour on every OS.
 App size matters less here than for a general utility, since FFmpeg and the model ship anyway and

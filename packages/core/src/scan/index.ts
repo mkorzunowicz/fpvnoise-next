@@ -91,7 +91,9 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
       if (mid <= lo) return hi;
       const s = await sample(mid);
       if (s.timeMs >= hi) return hi;
-      if (s.kept === from.kept) lo = s.timeMs;
+      // the frame returned may start before `mid` (FFmpeg gives the frame on screen at a time): moving
+      // lo to at least `mid` keeps every step narrowing the range, so the search always ends
+      if (s.kept === from.kept) lo = Math.max(s.timeMs, mid);
       else hi = s.timeMs;
       onProgress?.({ phase: "refine", doneMs: lo, durationMs });
     }
@@ -103,7 +105,8 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
   };
 
   // Coarse pass, always ending on the last frame; each change of state is refined on the spot.
-  const lastFrameMs = Math.max(0, durationMs - media.frameDurationMs);
+  // floor, not round: DET-02 wants integer ms, and a seek just past the last frame finds nothing
+  const lastFrameMs = Math.max(0, Math.floor(durationMs - media.frameDurationMs));
   const times: number[] = [];
   for (let t = 0; t < lastFrameMs; t += stepMs) times.push(t);
   times.push(lastFrameMs);

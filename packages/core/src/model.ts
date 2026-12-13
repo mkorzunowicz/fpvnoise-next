@@ -19,6 +19,8 @@ export interface Segment {
   startMs: number;
   endMs: number;
   origin: "detected" | "manual";
+  /** OUT-18: the flight starting here is left out of saving. Only on the segment where a flight starts. */
+  skip?: true;
 }
 
 /** Facts about a video file, from probing it. LIB-05. */
@@ -47,6 +49,8 @@ export interface Timeline {
   scan?: ScanInfo;
   /** True once the user changed a detected timeline. TL-03. */
   edited: boolean;
+  /** Kept ranges as the scan found them, before post-processing: new settings re-apply without a scan (DET-04). */
+  raw?: { startMs: number; endMs: number }[];
 }
 
 export type EntryState = "not-scanned" | "scanning" | "scanned" | "edited" | "missing" | "error";
@@ -70,6 +74,17 @@ export interface LibraryFile {
   entries: LibraryEntry[];
 }
 
+/** The codecs a flight can be re-encoded to (OUT-15). */
+export type VideoCodec = "h264" | "hevc" | "av1";
+
+/** OUT-15: re-encode instead of stream copy. MP4 with AAC audio; never scaled up past the source. */
+export interface EncodeOptions {
+  codec: VideoCodec;
+  /** Scale down to this height when the source is taller; the source's height when left out. */
+  maxHeight?: number;
+  videoKbps: number;
+}
+
 /** One piece of an output file. 06-output. */
 export interface OutputPart {
   source: string;
@@ -81,4 +96,6 @@ export interface OutputPart {
 export interface OutputFile {
   path: string;
   parts: OutputPart[];
+  /** OUT-18: left out of saving; only in a plan made with `includeSkipped`. */
+  skipped?: true;
 }

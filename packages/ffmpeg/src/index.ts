@@ -2,9 +2,13 @@
  * FFmpeg-backed adapters for Node (CLI, desktop, dataset tools). FFmpeg always runs as a separate
  * process with an argument array (ADR 0004, docs/agents/media.md). Spec: 10-platform-adapters.
  */
-import { spawn } from "node:child_process";
 import path from "node:path";
 import type { CancelSignal, FrameRequest, FrameSource, MediaInfo, RgbFrame } from "@fpvnoise/core";
+import { FfmpegError, run, seconds } from "./run.js";
+
+export { FfmpegError } from "./run.js";
+export { createCutter } from "./cutter.js";
+export { createPreviewer, PREVIEW_HEIGHT, type Previewer, type PreviewOptions } from "./preview.js";
 
 export interface FfmpegTools {
   ffmpeg: string;
@@ -15,50 +19,6 @@ export interface FfmpegTools {
 export function ffmpegTools(dir: string): FfmpegTools {
   const exe = process.platform === "win32" ? ".exe" : "";
   return { ffmpeg: path.join(dir, `ffmpeg${exe}`), ffprobe: path.join(dir, `ffprobe${exe}`) };
-}
-
-export class FfmpegError extends Error {
-  override name = "FfmpegError";
-}
-
-interface RunResult {
-  stdout: Buffer;
-  stderr: string;
-}
-
-function run(bin: string, args: string[], uri: string, signal?: CancelSignal): Promise<RunResult> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new FfmpegError(`${path.basename(bin)} cancelled for ${uri}`));
-      return;
-    }
-    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    const out: Buffer[] = [];
-    const err: Buffer[] = [];
-    const onAbort = (): void => {
-      child.kill();
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    // read both pipes at once: a full stderr pipe would block FFmpeg forever
-    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
-    child.on("error", (e) => {
-      signal?.removeEventListener("abort", onAbort);
-      reject(new FfmpegError(`could not start ${bin} for ${uri}: ${e.message}`));
-    });
-    child.on("close", (code) => {
-      signal?.removeEventListener("abort", onAbort);
-      const stderr = Buffer.concat(err).toString("utf8");
-      if (signal?.aborted) {
-        reject(new FfmpegError(`${path.basename(bin)} cancelled for ${uri}`));
-      } else if (code !== 0) {
-        const last = stderr.trim().split(/\r?\n/).at(-1) ?? "";
-        reject(new FfmpegError(`${path.basename(bin)} failed for ${uri} (exit ${code}): ${last}`));
-      } else {
-        resolve({ stdout: Buffer.concat(out), stderr });
-      }
-    });
-  });
 }
 
 function parseRate(rate: unknown): number {
@@ -76,8 +36,6 @@ interface Probed {
   media: MediaInfo;
   startMs: number;
 }
-
-const seconds = (ms: number): string => (ms / 1000).toFixed(3);
 
 export function createFrameSource(tools: FfmpegTools): FrameSource {
   const probes = new Map<string, Promise<Probed>>();
@@ -140,7 +98,8 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         [
           "-hide_banner", "-nostdin", "-loglevel", "info",
           "-copyts", "-ss", seconds(request.timeMs + startMs), "-i", uri,
-          "-frames:v", String(request.count),
+          // one more than asked: a seek can land a frame early (below), and that frame is dropped
+          "-frames:v", String(request.count + 1),
           "-vf", `scale=-2:${request.height}:flags=area,showinfo`,
           "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
         ],
@@ -163,8 +122,11 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         frames.push({ ...info, data: new Uint8Array(stdout.subarray(offset, offset + bytes)) });
         offset += bytes;
       }
-      if (frames.length === 0) throw new FfmpegError(`no frame at ${request.timeMs} ms in ${uri}`);
-      return frames;
+      // DET-02: the first frame at or after the time. FFmpeg rounds a seek to the stream's timebase,
+      // which in AVI is one frame, so it can start on the frame before (983 ms gives 966.7 ms at 30 fps)
+      const wanted = frames.filter((f) => f.timeMs >= request.timeMs).slice(0, request.count);
+      if (wanted.length === 0) throw new FfmpegError(`no frame at ${request.timeMs} ms in ${uri}`);
+      return wanted;
     },
 
     keyframes: async (uri, fromMs, toMs, signal) => {
@@ -177,7 +139,8 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
           // packet flags say which packets are keyframes ("K"), without decoding anything;
           // -skip_frame nokey is ignored by some decoders
           "-show_entries", "packet=pts_time,flags",
-          "-read_intervals", `${seconds(fromMs + startMs)}%${seconds(toMs + startMs)}`,
+          // the interval end is exclusive: read a second past it, and filter to toMs below (inclusive)
+          "-read_intervals", `${seconds(fromMs + startMs)}%${seconds(toMs + startMs + 1_000)}`,
           "-of", "csv=p=0",
           uri,
         ],
@@ -190,7 +153,9 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         .filter((line) => line.split(",")[1]?.includes("K"))
         .map((line) => Number.parseFloat(line))
         .filter((s) => Number.isFinite(s))
-        .map((s) => Math.round(s * 1000) - startMs)
+        // up, not to the nearest: a keyframe at 595.50405 s read as 595504 ms makes "-ss 595.504" seek
+        // to the keyframe before it (OUT-08); the epsilon keeps a whole millisecond where it is
+        .map((s) => Math.max(0, Math.ceil(s * 1000 - 1e-6) - startMs))
         .filter((ms) => ms >= fromMs && ms <= toMs);
     },
   };
