@@ -173,7 +173,8 @@
       "label": "Write or change a fake port for tests",
       "when": null
     },
-    { "id": "mark-spec-progress", "label": "Mark how far a spec requirement is built", "when": null }
+    { "id": "mark-spec-progress", "label": "Mark how far a spec requirement is built", "when": null },
+    { "id": "amend-adr", "label": "Amend or supersede an ADR", "when": null }
   ],
   "rules": [
     {
@@ -565,6 +566,21 @@
       "votes": [
         { "ts": 1797119864898, "category": "navigation", "note": "Marked LIB-08 'the app does not show thumbnails' after grepping for 'thumbnail'; the Batch view showed them through a Thumb component. The mark is read as truth, so a wrong todo sends the next agent to rebuild what exists." },
         { "ts": 1797121364952, "category": "navigation", "note": "Again in the same session: APP-08 was marked done though its text lists a concurrency setting that does not exist. The mark was judged from the settings panel without reading the requirement's full list." }
+      ]
+    },
+    {
+      "id": "adr-amend-sweep",
+      "kind": "tripwire",
+      "level": "jit",
+      "status": "proposed",
+      "title": "When amending an ADR, grep the docs for the decision it replaces and update every restatement in the same change",
+      "situation": "amend-adr",
+      "target": "AGENTS.md",
+      "source": "Proposed by an agent",
+      "evidence": "Amended ADR 0004 (FFmpeg on the web via libav.js) but spec 10, docs/agents/media.md and the AGENTS.md FFmpeg tripwire still said ffmpeg.wasm / separate process only; code-review caught it. The als rule lgpl-ffmpeg's title is stale the same way.",
+      "check": null,
+      "votes": [
+        { "ts": 1797151634232, "category": "navigation", "note": "Amended ADR 0004 (FFmpeg on the web via libav.js) but spec 10, docs/agents/media.md and the AGENTS.md FFmpeg tripwire still said ffmpeg.wasm / separate process only; code-review caught it. The als rule lgpl-ffmpeg's title is stale the same way." }
       ]
     }
   ]
