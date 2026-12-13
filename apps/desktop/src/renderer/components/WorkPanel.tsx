@@ -26,8 +26,11 @@ export function WorkPanel() {
   const store = useStore();
   const library = useLibrary();
   const { work, lastSave } = library;
-  const current = work.kind === "idle" ? undefined : library.videos.find((v) => v.path === work.current);
-  const overall = work.kind === "idle" ? 0 : (work.done + (current?.progress ?? 0)) / work.total;
+  // DET-11: several videos can be scanning at once; each one's progress counts towards the bar
+  const inFlight = library.videos.filter((v) => v.progress !== undefined);
+  const partial = inFlight.reduce((sum, v) => sum + (v.progress ?? 0), 0);
+  const overall = work.kind === "idle" ? 0 : (work.done + partial) / work.total;
+  const others = inFlight.length - 1;
   const errors = library.videos.filter((v) => v.error !== undefined);
 
   return (
@@ -35,7 +38,7 @@ export function WorkPanel() {
       {work.kind !== "idle" ? (
         <>
           <h3>{work.kind === "scanning" ? "Scanning" : "Saving"} {work.done + 1} of {work.total}</h3>
-          <div className="small">{work.current ? fileName(work.current) : ""}</div>
+          <div className="small">{work.current ? fileName(work.current) : ""}{work.current && others > 0 ? ` and ${others} more` : ""}</div>
           <div className="prog"><i style={{ width: `${Math.round(overall * 100)}%` }} /></div>
           <button type="button" onClick={() => store.cancel()}>Cancel</button>
         </>

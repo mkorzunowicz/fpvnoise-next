@@ -48,7 +48,12 @@ export interface StoreDeps {
   files: { stat(path: string): Promise<FileStat | null> };
   /** Windows and macOS file systems ignore case in paths (LIB-04). */
   caseInsensitivePaths: boolean;
+  /** DET-11: videos scanned at once; 1 when left out. Desktop apps pass `scanConcurrencyFor(cpus)`. */
+  scanConcurrency?: number;
 }
+
+/** DET-11: how many videos a desktop scans at once, from its CPU count. Each scan runs FFmpeg processes besides its share of the classifier. */
+export const scanConcurrencyFor = (cpuCount: number): number => Math.max(1, Math.min(4, Math.floor(cpuCount / 2)));
 
 export interface Settings {
   stepMs: number;
@@ -442,50 +447,71 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
 
     async scan(target) {
       busy();
-      const queue = (target === "all"
+      const queue = [...new Set((target === "all"
         ? items.filter(wantsScan)
         : target.map(find).filter((i): i is Item => i !== undefined && !i.missing)
-      ).map((i) => i.entry.path);
+      ).map((i) => i.entry.path))];
       if (queue.length === 0) return;
 
       const source = cancelSource();
       running = source;
-      try {
-        for (const [done, path] of queue.entries()) {
-          if (source.signal.aborted) break;
-          const item = find(path);
-          if (!item) continue; // removed meanwhile
-          work = { kind: "scanning", current: path, done, total: queue.length };
-          item.scanning = true;
-          item.progress = 0;
-          changed();
-          try {
-            const result = await engine.scan(path, {
-              stepMs: settings.stepMs,
-              postProcess: settings.postProcess,
-              signal: source.signal,
-              onProgress: (p) => {
-                item.progress = p.durationMs > 0 ? p.doneMs / p.durationMs : 0;
-                changed();
-              },
-            });
-            item.entry.media = result.media;
-            item.entry.timeline = result.timeline;
-            delete item.entry.error;
-            item.verdicts = result.verdicts;
-            item.changedOnDisk = false;
-            item.undo = [];
-            item.redo = [];
-            await autoLink(path, source.signal);
-          } catch (e) {
-            // DET-07: a cancelled scan keeps the previous timeline; other failures stay on the video (DET-10)
-            if (!source.signal.aborted) item.entry.error = message(e);
-          } finally {
-            item.scanning = false;
-            delete item.progress;
-          }
-          changed({ persist: true });
+      // DET-11: up to scanConcurrency videos at once, started in library order (DET-09)
+      const active: string[] = [];
+      let finished = 0;
+      const showWork = (): void => {
+        work = { kind: "scanning", current: active[0] ?? null, done: finished, total: queue.length };
+      };
+      const scanOne = async (path: string): Promise<void> => {
+        const item = find(path);
+        if (!item) {
+          finished += 1; // removed meanwhile
+          return;
         }
+        active.push(path);
+        showWork();
+        item.scanning = true;
+        item.progress = 0;
+        changed();
+        try {
+          const result = await engine.scan(path, {
+            stepMs: settings.stepMs,
+            postProcess: settings.postProcess,
+            signal: source.signal,
+            onProgress: (p) => {
+              item.progress = p.durationMs > 0 ? p.doneMs / p.durationMs : 0;
+              changed();
+            },
+          });
+          item.entry.media = result.media;
+          item.entry.timeline = result.timeline;
+          delete item.entry.error;
+          item.verdicts = result.verdicts;
+          item.changedOnDisk = false;
+          item.undo = [];
+          item.redo = [];
+          await autoLink(path, source.signal);
+        } catch (e) {
+          // DET-07: a cancelled scan keeps the previous timeline; other failures stay on the video (DET-10)
+          if (!source.signal.aborted) item.entry.error = message(e);
+        } finally {
+          item.scanning = false;
+          delete item.progress;
+          active.splice(active.indexOf(path), 1);
+          finished += 1;
+          showWork();
+        }
+        changed({ persist: true });
+      };
+      let next = 0;
+      const lane = async (): Promise<void> => {
+        for (let path = queue[next++]; path !== undefined && !source.signal.aborted; path = queue[next++]) await scanOne(path);
+      };
+      const asked = deps.scanConcurrency ?? 1;
+      const lanes = Math.min(Number.isFinite(asked) ? Math.max(1, Math.floor(asked)) : 1, queue.length);
+      try {
+        // settle every lane before going idle: one that fails must not leave others running unseen
+        const failed = (await Promise.allSettled(Array.from({ length: lanes }, lane))).find((r) => r.status === "rejected");
+        if (failed) throw failed.reason;
       } finally {
         running = null;
         work = { kind: "idle" };

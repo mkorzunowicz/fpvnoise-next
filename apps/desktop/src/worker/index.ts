@@ -4,9 +4,11 @@
  * The model is loaded once and reused for every scan.
  */
 import { existsSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { createEngine, loadDetector, ScanCancelledError, type Detector, type Engine } from "@fpvnoise/core";
 import { createCutter, createFrameSource, createPreviewer, ffmpegTools } from "@fpvnoise/ffmpeg";
+import { scanConcurrencyFor } from "@fpvnoise/library-store";
 import { createOnnxRunner } from "@fpvnoise/onnx-node";
 import type { AppInfo, WorkerReply, WorkerRequest } from "../shared/ipc.js";
 
@@ -50,7 +52,7 @@ async function handle(req: WorkerRequest): Promise<unknown> {
   const engine = await ready;
   switch (req.op) {
     case "info":
-      return { detectorVersion: engine.detectorVersion, platform: process.platform, problems } satisfies AppInfo;
+      return { detectorVersion: engine.detectorVersion, platform: process.platform, problems, scanConcurrency: scanConcurrencyFor(availableParallelism()) } satisfies AppInfo;
     case "probe":
       return engine.probe(req.path);
     case "thumbnail":

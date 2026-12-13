@@ -10,14 +10,14 @@ import {
   type Timeline,
 } from "@fpvnoise/core";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, openLibraryStore, type LibraryStore, type StoreDeps } from "./index.js";
+import { DEFAULT_SETTINGS, openLibraryStore, scanConcurrencyFor, type LibraryStore, type StoreDeps } from "./index.js";
 
 const media = (durationMs: number): MediaInfo => ({
   durationMs, frameDurationMs: 40, width: 1280, height: 960, fps: 25, codec: "h264", container: "mp4",
 });
 
 /** Kept ranges per video; the fake engine turns them into a detected timeline. */
-type Script = Record<string, { durationMs: number; kept?: [number, number][]; probeError?: string }>;
+type Script = Record<string, { durationMs: number; kept?: [number, number][]; probeError?: string; scanError?: string }>;
 
 interface FakeEngine extends Engine {
   scanned: string[];
@@ -31,6 +31,9 @@ interface FakeEngine extends Engine {
   similarity: Record<string, number>;
   /** Holds every scan until released, to look at the store mid-scan. */
   hold(): () => void;
+  /** Scans running now, and the most that ever ran at once (DET-11). */
+  running: number;
+  maxRunning: number;
 }
 
 function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
@@ -38,6 +41,8 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
   const engine: FakeEngine = {
     detectorVersion: version,
     scanned: [],
+    running: 0,
+    maxRunning: 0,
     saved: [],
     overwrites: [],
     encodes: [],
@@ -58,9 +63,16 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
     },
     async scan(uri, o: EngineScanOptions) {
       const v = script[uri] as Script[string];
-      o.onProgress?.({ phase: "coarse", doneMs: v.durationMs / 2, durationMs: v.durationMs });
-      if (gate) await gate;
+      engine.running += 1;
+      engine.maxRunning = Math.max(engine.maxRunning, engine.running);
+      try {
+        o.onProgress?.({ phase: "coarse", doneMs: v.durationMs / 2, durationMs: v.durationMs });
+        if (gate) await gate;
+      } finally {
+        engine.running -= 1;
+      }
       if (o.signal?.aborted) throw new ScanCancelledError(uri);
+      if (v.scanError) throw new Error(`scan failed for ${uri}: ${v.scanError}`);
       engine.scanned.push(uri);
       const timeline: Timeline = {
         durationMs: v.durationMs,
@@ -145,6 +157,91 @@ describe("library store (ADR 0006)", () => {
     expect(after.videos[0]).toMatchObject({ state: "scanned", timeline: { segments: [{ startMs: 18_040 }, { startMs: 236_480 }] } });
     expect(after.videos[0]?.verdicts).toHaveLength(1);
     expect(engine.scanned).toEqual(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+  });
+
+  it("DET-11: scans up to scanConcurrency videos at once; each finishes, a failure stays on its video", async () => {
+    const five: Script = Object.fromEntries(["A", "B", "C", "D", "E"].map((n) => [`D:/dvr/${n}.MP4`, { durationMs: 60_000, ...(n === "C" ? { scanError: "bad frame" } : {}) }]));
+    const engine = fakeEngine(five);
+    const store = await openLibraryStore({ ...deps(engine), scanConcurrency: 2 });
+    await store.addVideos(Object.keys(five));
+    const release = engine.hold();
+
+    const done = store.scan("all");
+    await settle();
+    const mid = store.getSnapshot();
+    expect(mid.videos.filter((v) => v.state === "scanning").map((v) => v.name)).toEqual(["A.MP4", "B.MP4"]);
+    expect(mid.work).toMatchObject({ kind: "scanning", current: "D:/dvr/A.MP4", done: 0, total: 5 });
+
+    release();
+    await done;
+    const after = store.getSnapshot();
+    expect(engine.maxRunning).toBe(2);
+    expect(after.videos.map((v) => v.state)).toEqual(["scanned", "scanned", "error", "scanned", "scanned"]);
+    expect(after.videos[2]?.error).toMatch(/bad frame/);
+    expect(after.work).toEqual({ kind: "idle" });
+  });
+
+  it("DET-11: a video named twice is scanned once, and a concurrency that is no number scans one at a time", async () => {
+    const two: Script = { "D:/dvr/A.MP4": { durationMs: 60_000 }, "D:/dvr/B.MP4": { durationMs: 60_000 } };
+    const engine = fakeEngine(two);
+    const store = await openLibraryStore({ ...deps(engine), scanConcurrency: Number.NaN });
+    await store.addVideos(Object.keys(two));
+
+    await store.scan(["D:/dvr/A.MP4", "D:/dvr/A.MP4", "D:/dvr/B.MP4"]);
+
+    expect(engine.maxRunning).toBe(1);
+    expect(store.getSnapshot().videos.map((v) => v.state)).toEqual(["scanned", "scanned"]);
+    expect(store.getSnapshot().work).toEqual({ kind: "idle" });
+  });
+
+  it("DET-11: when a lane fails outside a scan, the store stays busy until every other lane has finished", async () => {
+    const three: Script = Object.fromEntries(["A", "B", "C"].map((n) => [`D:/dvr/${n}.MP4`, { durationMs: 60_000 }]));
+    const engine = fakeEngine(three);
+    const store = await openLibraryStore({ ...deps(engine), scanConcurrency: 2 });
+    await store.addVideos(Object.keys(three));
+    let broke = false;
+    store.subscribe(() => {
+      if (broke || store.getSnapshot().videos[1]?.state !== "scanning") return;
+      broke = true;
+      throw new Error("listener broke");
+    });
+    const release = engine.hold();
+
+    const done = store.scan("all");
+    let runningWhenSettled = -1;
+    const settled = done.then(
+      () => (runningWhenSettled = engine.running),
+      () => (runningWhenSettled = engine.running),
+    );
+    await settle();
+    release();
+    await settled;
+
+    expect(runningWhenSettled).toBe(0);
+    await expect(done).rejects.toThrow(/listener broke/);
+    expect(store.getSnapshot().work).toEqual({ kind: "idle" });
+  });
+
+  it("DET-11: desktop default is min(4, cpuCount / 2), at least one", () => {
+    expect([32, 8, 6, 3, 2, 1, 0].map(scanConcurrencyFor)).toEqual([4, 4, 3, 1, 1, 1, 1]);
+  });
+
+  it("DET-11: one cancel stops every running scan and starts no more", async () => {
+    const five: Script = Object.fromEntries(["A", "B", "C", "D", "E"].map((n) => [`D:/dvr/${n}.MP4`, { durationMs: 60_000 }]));
+    const engine = fakeEngine(five);
+    const store = await openLibraryStore({ ...deps(engine), scanConcurrency: 2 });
+    await store.addVideos(Object.keys(five));
+    const release = engine.hold();
+
+    const done = store.scan("all");
+    await settle();
+    store.cancel();
+    release();
+    await done;
+
+    expect(engine.scanned).toEqual([]);
+    expect(engine.maxRunning).toBe(2);
+    expect(store.getSnapshot().videos.map((v) => v.state)).toEqual(Array(5).fill("not-scanned"));
   });
 
   it("APP-05, DET-07: one cancel stops the batch and keeps the earlier timelines", async () => {
