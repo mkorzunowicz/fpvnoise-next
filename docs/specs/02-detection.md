@@ -13,6 +13,9 @@ of one per frame.
    until it is shorter than one frame. The boundary is the first frame of the new state.
 3. Always classify the last frame of the video, even if it does not fall on a step.
 4. Kept segments are the ranges classified as clean or breakup.
+5. A kept coarse sample with `pNoise` of 0.5 or more is *suspicious*: the scan also classifies every
+   `stepMs / 5` between it and both its neighbours (the *closer look*), and bisects any change
+   among those as in step 2.
 
 ```
 samples:  C     C     C     N     N     C     C
@@ -49,6 +52,10 @@ Anything shorter than `stepMs` that starts and ends between two samples is invis
 coarse pass. For noise inside a flight that is usually harmless (it would be bridged anyway).
 For short flights it means loss.
 
+- **DET-14** `done` The scanner MUST look closer around suspicious samples (step 5). A kept sample
+  can sit inside noise the coarse pass stepped over: a breakup verdict just under the cut line in
+  the static at a video's end kept the whole video before. A sample the classifier is sure of costs
+  no extra frames.
 - **DET-06** `todo` The scanner SHOULD offer a *thorough* mode that halves `stepMs` inside noise runs
   longer than `4 × stepMs`, to find short flights hidden in long noise.
 

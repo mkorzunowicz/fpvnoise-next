@@ -11,8 +11,11 @@ export interface FakeVideoScript {
   durationMs: number;
   /** Defaults to 40 ms (25 fps). */
   frameMs?: number;
-  /** Half-open ranges with a label other than clean. A frame takes the label of the range its start falls in. */
-  ranges?: Array<{ startMs: number; endMs: number; label: FrameLabel }>;
+  /**
+   * Half-open ranges with a label other than clean. A frame takes the label of the range its start
+   * falls in, and its `pNoise` when given (otherwise 1 for noise and blank, 0 for the rest).
+   */
+  ranges?: Array<{ startMs: number; endMs: number; label: FrameLabel; pNoise?: number }>;
 }
 
 const LABELS: readonly FrameLabel[] = ["clean", "breakup", "noise", "blank"];
@@ -28,12 +31,14 @@ export function fakeVideo(script: FakeVideoScript): FakeVideo {
   const frameMs = script.frameMs ?? 40;
   const frameCount = Math.ceil(script.durationMs / frameMs);
   const frameTime = (k: number): number => Math.round(k * frameMs);
-  const labelAt = (timeMs: number): FrameLabel =>
-    script.ranges?.find((r) => r.startMs <= timeMs && timeMs < r.endMs)?.label ?? "clean";
+  const rangeAt = (timeMs: number) => script.ranges?.find((r) => r.startMs <= timeMs && timeMs < r.endMs);
 
   const frameAt = (k: number): RgbFrame => {
     const timeMs = frameTime(k);
-    return { timeMs, width: 1, height: 1, data: Uint8Array.of(LABELS.indexOf(labelAt(timeMs)), 0, 0) };
+    const range = rangeAt(timeMs);
+    // byte 0: the label; byte 1: pNoise in hundredths plus one, 0 when the range gives none
+    const p = range?.pNoise === undefined ? 0 : Math.round(range.pNoise * 100) + 1;
+    return { timeMs, width: 1, height: 1, data: Uint8Array.of(LABELS.indexOf(range?.label ?? "clean"), p, 0) };
   };
 
   const media: MediaInfo = {
@@ -70,7 +75,8 @@ export function fakeVideo(script: FakeVideoScript): FakeVideo {
     classified.push(frame.timeMs);
     const label = LABELS[frame.data[0] ?? 0] ?? "clean";
     const isNoise = label === "noise" || label === "blank";
-    return { label, pNoise: isNoise ? 1 : 0, stage: "features" };
+    const given = frame.data[1] ?? 0;
+    return { label, pNoise: given > 0 ? (given - 1) / 100 : isNoise ? 1 : 0, stage: "features" };
   };
 
   return { source, classify, classified };
