@@ -27,7 +27,8 @@ v1 called it the playlist and stored it as an `.m3u8` file.
 ## Entry state
 
 Each entry shows one of: *not scanned*, *scanning*, *scanned*, *edited* (the user changed the
-detected timeline), *missing* (the file is gone), *error*.
+detected timeline), *missing* (the file is gone, or cannot be read: a locked or unplugged drive),
+*error*.
 
 - **LIB-09** `done` A missing file MUST stay in the library, marked *missing*, until the user removes
   it. Its timeline is kept.

@@ -44,7 +44,7 @@ export interface StoreDeps {
   engine: Engine;
   /** Where the library and settings live between runs (LIB-11, LIB-15, APP-07). */
   persist: { load(): Promise<unknown>; save(data: unknown): Promise<void> };
-  /** Null when the file is gone (LIB-09). */
+  /** Null when the file is gone (LIB-09); may throw when it cannot be read (a locked or unplugged drive). */
   files: { stat(path: string): Promise<FileStat | null> };
   /** Windows and macOS file systems ignore case in paths (LIB-04). */
   caseInsensitivePaths: boolean;
@@ -335,7 +335,8 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       const library = parseLibraryFile(saved["library"]);
       items = await Promise.all(
         library.entries.map(async (entry): Promise<Item> => {
-          const stat = await files.stat(entry.path);
+          // a file that cannot be read (a locked drive) is missing, not a library that fails to open
+          const stat = await files.stat(entry.path).catch(() => null);
           return {
             entry,
             missing: stat === null,
@@ -417,10 +418,14 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       for (const p of paths) if (!find(p) && !fresh.some((f) => same(f, p))) fresh.push(p);
       const added = await Promise.all(
         fresh.map(async (path): Promise<Item> => {
-          const stat = await files.stat(path);
-          const entry: LibraryEntry = { path, sizeBytes: stat?.sizeBytes ?? 0, modifiedAt: stat?.modifiedAt ?? "" };
+          const entry: LibraryEntry = { path, sizeBytes: 0, modifiedAt: "" };
           try {
+            const stat = await files.stat(path).catch((e: unknown) => {
+              throw new Error(`${path} could not be read: ${message(e)}`); // a locked or unplugged drive
+            });
             if (!stat) throw new Error(`${path} was not found`);
+            entry.sizeBytes = stat.sizeBytes;
+            entry.modifiedAt = stat.modifiedAt;
             entry.media = await engine.probe(path);
           } catch (e) {
             entry.error = message(e); // LIB-05: listed with its error, the rest still added
