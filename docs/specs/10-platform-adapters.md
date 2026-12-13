@@ -35,7 +35,11 @@ The player is **not** a port. Playback is UI, and each app uses its platform's p
 (LGPL, no encoders; [ADR 0004](../adr/0004-license-mit-with-lgpl-ffmpeg.md)). It reads a `File`
 in blocks and writes the output in chunks, so file size is not limited by wasm memory, and it runs
 the desktop cutter's arguments with packet-identical output (`verify.mjs`). WebCodecs has no MJPEG
-decoder, so MJPEG frames go through `ImageDecoder`. The web app is Chromium-only (File System
+decoder, so MJPEG frames go through `ImageDecoder`. A Chromium spike on 720×480 files gave the
+desktop's pixels (within 4 levels) once YUV is converted in our code with the colour range and
+matrix read from the stream, at 12–43 ms per two-frame scan sample against the desktop's 55–87 ms;
+the stage 2 model ran in 7.6 ms (WebGPU) or 12.6 ms (wasm). The rules this needs are in
+[media.md](../agents/media.md). The web app is Chromium-only (File System
 Access API) and points to the desktop app for speed and the full feature set. ffmpeg.wasm is not
 used: its published core is GPL and builds the output in memory (2 GB limit).
 

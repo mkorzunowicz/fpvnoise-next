@@ -49,6 +49,20 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
 - A contact sheet made with the `fps` filter does not show the frame at exactly that time. To
   check what the adapter returns, write its frames out and look at them.
 
+## Learned in the Chromium spike (web adapters)
+Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 0004.
+- Run libav.js in its default mode (it starts its own worker). Its direct mode (`noworker`)
+  crashed the tab inside a module worker.
+- In a worker, set `onmessage` before any top-level `await`; a message sent while the module is
+  still awaiting is lost, and the page died.
+- Close every `VideoFrame` as soon as the decoder hands it over: convert the frames you want in the
+  output callback. Holding ~15 open crashed the tab.
+- Take colour range and matrix from the stream (the H.264/HEVC SPS VUI; JPEG is full-range BT.601),
+  never from `VideoFrame.colorSpace`: Chrome reported "limited BT.709" for a full-range BT.601
+  stream, and libav.js leaves them unset without a decoder. Convert YUV to RGB in our code
+  (`copyTo`), not through a canvas: that gave FFmpeg's pixels exactly; the canvas was up to 20 off.
+- Still open: scaling sources above 480p so the pixels match FFmpeg's `scale=…:flags=area`.
+
 ## Testing
 - Adapter tests generate their fixture with FFmpeg (`lavfi` with `geq=lum='N*8'`, so brightness
   encodes the frame number) and compare against one plain sequential decode of the same file:
