@@ -283,7 +283,10 @@
           ],
           "file": "docs/agents/typescript\\.md$"
         }
-      }
+      },
+      "votes": [
+        { "ts": 1797161783934, "category": "checks", "note": "A library-store test of 'a refused link changes nothing' passed against the bug: getSnapshot() is cached until changed() runs, and a throwing call never runs it. Also: decideJoin built display text in core, which typescript.md forbids; the review caught it." }
+      ]
     },
     {
       "id": "read-ml-guide",
