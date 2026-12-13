@@ -55,6 +55,11 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
   than its rate and duplicates frames over a timestamp gap (DVR files have both), which gives a time
   the wrong pixels. Compare frame **pixels** with a reference decode, not only times: times matched
   while the data was a duplicate. Real recordings found this; the fixtures were constant-rate.
+- An exact seek (`-ss` before `-i`) to a time after the last frame starts decodes **nothing**,
+  though that frame is on screen until the video ends. A variable frame rate file's last frame can
+  start before `duration − average frame length` (the scan's last sample), and the container's
+  duration includes audio. So within 2 s of the end, a time that gets no frame gets the last one, found
+  from the last packet's `pts_time` (no decoding); anywhere else it is still an error.
 
 ## Learned in the Chromium spike (web adapters)
 Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 0004.

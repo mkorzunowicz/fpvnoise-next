@@ -33,7 +33,10 @@ export interface FrameRequest {
 
 export interface FrameSource {
   probe(uri: string, signal?: CancelSignal): Promise<MediaInfo>;
-  /** Frames starting at the first frame whose time is >= request.timeMs. */
+  /**
+   * Frames starting at the first frame whose time is >= request.timeMs. A time after the last frame
+   * starts, but before the video ends, gets that last frame: it is on screen until the end.
+   */
   frames(uri: string, request: FrameRequest, signal?: CancelSignal): Promise<RgbFrame[]>;
   /**
    * Frames for several times of one video: one result per request, in order, each exactly what
