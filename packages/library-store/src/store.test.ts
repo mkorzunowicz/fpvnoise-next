@@ -369,6 +369,28 @@ describe("library store (ADR 0006)", () => {
     expect(b).toMatchObject({ state: "missing", timeline: { segments: [{}] } });
   });
 
+  it("LIB-09, LIB-05: a file that cannot be read (a locked drive) is missing on reopen and an error when added", async () => {
+    const d = deps(fakeEngine(DVR));
+    const store = await openLibraryStore(d);
+    await store.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    await settle();
+    // ORQA0009 sits on a drive still locked by BitLocker: stat fails with an OS error, not "not found"
+    const locked = async (p: string) => {
+      if (p === "D:/dvr/ORQA0009.MP4") throw new Error(`Unknown system error -214427238, stat '${p}'`);
+      return { sizeBytes: 1_000_000, modifiedAt: "2026-12-01T00:00:00Z" };
+    };
+
+    const reopened = await openLibraryStore({ ...deps(fakeEngine(DVR), d.writes.at(-1)), files: { stat: locked } });
+    expect(reopened.getSnapshot().videos.map((v) => v.state)).toEqual(["missing", "not-scanned"]);
+
+    const adding = await openLibraryStore({ ...deps(fakeEngine(DVR)), files: { stat: locked } });
+    await adding.addVideos(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
+    expect(adding.getSnapshot().videos).toMatchObject([
+      { path: "D:/dvr/ORQA0009.MP4", state: "error", error: expect.stringMatching(/could not be read/) },
+      { path: "D:/dvr/ORQA0010.MP4", state: "not-scanned" },
+    ]);
+  });
+
   it("tells subscribers about every change, and stops when they unsubscribe", async () => {
     const store = await openLibraryStore(deps(fakeEngine(DVR)));
     let calls = 0;
