@@ -70,6 +70,23 @@ describe("FFmpeg frame source", () => {
     expect(frame?.data).toEqual(truth[10]);
   });
 
+  it("DET-01: returns the last frame for a time after it starts but before the video ends", async () => {
+    // the scan's last sample is at duration − average frame length; in a variable frame rate DVR file
+    // the real last frame can start a few ms before that (it was 530 324 against 530 329 ms)
+    const source = createFrameSource(tools);
+    const alone = await source.frames(fixture, { timeMs: 1_170, height: H, count: 2 });
+    const [first, last] = await source.framesAt(fixture, [
+      { timeMs: 400, height: H, count: 1 },
+      { timeMs: 1_190, height: H, count: 2 },
+    ]);
+
+    expect(alone.map((f) => f.timeMs)).toEqual([1_160]);
+    expect(alone[0]?.data).toEqual(truth[29]);
+    expect(first?.map((f) => f.timeMs)).toEqual([400]);
+    expect(last?.map((f) => f.timeMs)).toEqual([1_160]);
+    await expect(source.frames(fixture, { timeMs: 5_000, height: H, count: 1 })).rejects.toThrow(/no frame at 5000 ms/);
+  });
+
   it("returns the first frame at or after a time between frames, and the next one", async () => {
     const frames = await createFrameSource(tools).frames(fixture, { timeMs: 410, height: H, count: 2 });
 
