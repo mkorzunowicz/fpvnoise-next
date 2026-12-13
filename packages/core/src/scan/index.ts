@@ -1,6 +1,7 @@
 /**
- * Scanning a video for noise: a coarse pass every `stepMs`, then bisection between any two
- * neighbouring samples that disagree, down to one frame. Spec: docs/specs/02-detection.md.
+ * Scanning a video for noise: a coarse pass every `stepMs`, a closer look around kept samples that
+ * nearly got cut, then bisection between any two neighbouring samples that disagree, down to one
+ * frame. Spec: docs/specs/02-detection.md.
  */
 import type { FrameLabel, FrameVerdict, MediaInfo, ScanInfo, Timeline } from "../model.js";
 import type { CancelSignal, FrameRequest, FrameSource, RgbFrame } from "../ports.js";
@@ -10,6 +11,16 @@ export const CLASSIFIER_FRAME_HEIGHT = 480;
 
 /** Coarse samples asked for at once: a batch holds `count` frames per sample (about 1 MB each at 480p) until each is judged. */
 const COARSE_BATCH = 16;
+
+const isKept = (label: FrameLabel): boolean => label === "clean" || label === "breakup";
+
+const SUSPICIOUS_P_NOISE = 0.5;
+
+/** DET-14: kept, but with pNoise of 0.5 or more: the scan looks closer around it, and TL-08 outlines it. */
+export const isSuspicious = (verdict: Pick<FrameVerdict, "label" | "pNoise">): boolean =>
+  isKept(verdict.label) && verdict.pNoise >= SUSPICIOUS_P_NOISE;
+/** DET-14: the closer look samples every `stepMs / CLOSER_DIVISOR`. */
+const CLOSER_DIVISOR = 5;
 
 export interface ScanDeps {
   source: FrameSource;
@@ -50,6 +61,7 @@ export interface ScanVerdict {
   timeMs: number;
   label: FrameLabel;
   pNoise: number;
+  stage: FrameVerdict["stage"];
 }
 
 export interface ScanResult {
@@ -63,9 +75,9 @@ export interface ScanResult {
 interface Sample {
   timeMs: number;
   kept: boolean;
+  /** Kept, but close enough to noise that the coarse step may have stepped over some (DET-14). */
+  suspicious: boolean;
 }
-
-const isKept = (label: FrameLabel): boolean => label === "clean" || label === "breakup";
 
 export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOptions): Promise<ScanResult> {
   const { source, classify } = deps;
@@ -82,8 +94,8 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
     const frame = frames[0];
     if (!frame) throw new Error(`no frame at ${timeMs} ms in ${uri}`);
     const verdict = await classify(frames, signal);
-    verdicts.push({ timeMs: frame.timeMs, label: verdict.label, pNoise: verdict.pNoise });
-    return { timeMs: frame.timeMs, kept: isKept(verdict.label) };
+    verdicts.push({ timeMs: frame.timeMs, label: verdict.label, pNoise: verdict.pNoise, stage: verdict.stage });
+    return { timeMs: frame.timeMs, kept: isKept(verdict.label), suspicious: isSuspicious(verdict) };
   };
 
   const sample = async (timeMs: number): Promise<Sample> => {
@@ -91,11 +103,19 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
     return judge(timeMs, await source.frames(uri, request(timeMs), signal));
   };
 
-  /** The frames of a batch of coarse samples. Its rejection is handled where it is awaited. */
+  /** The frames of a batch of samples. Its rejection is handled where it is awaited, by `received`. */
   const fetchBatch = (times: readonly number[]): Promise<RgbFrame[][]> => {
     const frames = source.framesAt(uri, times.map(request), signal);
     frames.catch(() => undefined);
     return frames;
+  };
+  /** A fetched batch; a fetch that failed because the scan was cancelled says so (DET-07). */
+  const received = async (batch: Promise<RgbFrame[][]>): Promise<RgbFrame[][]> => {
+    try {
+      return await batch;
+    } catch (e) {
+      throw signal?.aborted ? new ScanCancelledError(uri) : e;
+    }
   };
 
   /** First frame after `from` whose state is `to`'s, assuming one change between them. */
@@ -134,35 +154,56 @@ export async function scanVideo(uri: string, deps: ScanDeps, options: ScanOption
 
   let prev: Sample | null = null;
   let keptSince: number | null = null;
+
+  /** Takes the next sample in time order: a change of state since the previous one is bisected on the spot. */
+  const visit = async (next: Sample): Promise<void> => {
+    if (prev === null) {
+      if (next.kept) keptSince = 0;
+    } else if (next.timeMs === prev.timeMs) {
+      return;
+    } else if (next.kept !== prev.kept) {
+      const boundaryMs = await bisect(prev, next);
+      if (next.kept) {
+        keptSince = boundaryMs;
+      } else if (keptSince !== null) {
+        keep({ startMs: keptSince, endMs: boundaryMs });
+        keptSince = null;
+      }
+    }
+    onProgress?.({ phase: "coarse", doneMs: next.timeMs, durationMs });
+    prev = next;
+  };
+  // read through a call: TypeScript cannot see `visit` assign `prev`, and would narrow it to null
+  const previous = (): Sample | null => prev;
+
+  /** DET-14: samples every `stepMs / CLOSER_DIVISOR` strictly between two times, visited in order. */
+  // at least one frame apart: closer than that, two times would ask for the same frame
+  const closerStepMs = Math.max(Math.ceil(media.frameDurationMs), Math.round(stepMs / CLOSER_DIVISOR));
+  const lookCloser = async (fromMs: number, toMs: number): Promise<void> => {
+    const times: number[] = [];
+    for (let t = fromMs + closerStepMs; t < toMs; t += closerStepMs) times.push(t);
+    if (times.length === 0) return;
+    const frames = await received(fetchBatch(times));
+    for (const [i, t] of times.entries()) {
+      const sample = await judge(t, frames[i] ?? []);
+      frames[i] = []; // judged: let its frames go
+      await visit(sample);
+    }
+  };
+
   let pending = fetchBatch(batches[0] ?? []);
   for (const [b, batch] of batches.entries()) {
-    let frames: RgbFrame[][];
-    try {
-      frames = await pending;
-    } catch (e) {
-      if (signal?.aborted) throw new ScanCancelledError(uri);
-      throw e;
-    }
+    const frames = await received(pending);
     const following = batches[b + 1];
     if (following) pending = fetchBatch(following);
     for (const [i, t] of batch.entries()) {
       const next = await judge(t, frames[i] ?? []);
       frames[i] = []; // judged: let its frames go (they are large)
-      if (prev === null) {
-        if (next.kept) keptSince = 0;
-      } else if (next.timeMs === prev.timeMs) {
-        continue;
-      } else if (next.kept !== prev.kept) {
-        const boundaryMs = await bisect(prev, next);
-        if (next.kept) {
-          keptSince = boundaryMs;
-        } else if (keptSince !== null) {
-          keep({ startMs: keptSince, endMs: boundaryMs });
-          keptSince = null;
-        }
-      }
-      onProgress?.({ phase: "coarse", doneMs: next.timeMs, durationMs });
-      prev = next;
+      const before = previous();
+      if (next.suspicious && before !== null) await lookCloser(before.timeMs, next.timeMs);
+      await visit(next);
+      const nextCoarseMs = batch[i + 1] ?? following?.[0];
+      if (next.suspicious && nextCoarseMs !== undefined) await lookCloser(next.timeMs, nextCoarseMs);
     }
   }
   if (keptSince !== null) keep({ startMs: keptSince, endMs: durationMs });

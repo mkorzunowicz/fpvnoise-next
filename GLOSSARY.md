@@ -55,6 +55,14 @@ The list of **Flights** to write, each with its ordered parts.
 Running detection over a whole **Video** to produce its **Timeline**.
 _Avoid_: prediction (v1's word), analysis
 
+**Suspicious sample**:
+A coarse sample the **Scan** keeps although its `pNoise` is 0.5 or more (DET-14).
+_Avoid_: unsure (stage 1's word for a frame it leaves to stage 2)
+
+**Closer look**:
+The extra samples, every `stepMs / 5`, the **Scan** takes on both sides of a **Suspicious sample**.
+_Avoid_: thorough mode (DET-06, a different idea), refine (that is bisection)
+
 **Detector bundle**:
 The stage 1 weights, thresholds and stage 2 model, versioned together as one `detectorVersion`.
 _Avoid_: model (when the whole bundle is meant)

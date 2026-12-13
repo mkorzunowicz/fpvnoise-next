@@ -1,7 +1,6 @@
 import { addSegment, deleteSegment, moveEnd, moveStart, splitSegment, type Timeline } from "@fpvnoise/core";
-import type { VideoView } from "@fpvnoise/library-store";
+import { clock, type VideoView } from "@fpvnoise/library-store";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { clock } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { FlightsPanel } from "./FlightsPanel.js";
 import { EncodeSettings } from "./EncodeSettings.js";

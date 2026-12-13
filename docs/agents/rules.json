@@ -601,6 +601,22 @@
       "votes": [
         { "ts": 1797161776729, "category": "checks", "note": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair." }
       ]
+    },
+    {
+      "id": "worktree-ffmpeg",
+      "kind": "guide",
+      "level": "enforced",
+      "status": "proposed",
+      "title": "Find FFmpeg from the main checkout when a worktree has none",
+      "situation": "run-check",
+      "target": "packages/ffmpeg/src/testFfmpeg.ts",
+      "source": "Proposed by an agent",
+      "evidence": "A new git worktree has no .cache/ffmpeg-dl, so 4 FFmpeg adapter test files failed with 'FFmpeg not found' until FPVNOISE_FFMPEG_DIR was set by hand; testFfmpegDir could also look in the main checkout's .cache (git rev-parse --git-common-dir).",
+      "check": null,
+      "votes": [
+        { "ts": 1797189297801, "category": "checks", "note": "A new git worktree has no .cache/ffmpeg-dl, so 4 FFmpeg adapter test files failed with 'FFmpeg not found' until FPVNOISE_FFMPEG_DIR was set by hand; testFfmpegDir could also look in the main checkout's .cache (git rev-parse --git-common-dir)." },
+        { "ts": 1797192423373, "category": "checks", "note": "Again in a second worktree, and the desktop app would not start there either: npm ci left node_modules/electron without its binary ('Electron uninstall') until ELECTRON_EXEC_PATH pointed at the main checkout's electron.exe. Worktree setup should cover FFmpeg and Electron together." }
+      ]
     }
   ]
 }

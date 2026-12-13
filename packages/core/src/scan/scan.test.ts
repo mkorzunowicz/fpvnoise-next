@@ -45,6 +45,36 @@ describe("scanVideo", () => {
     expect(result.segments).toEqual([{ startMs: 12_040, endMs: 250_040 }]);
   });
 
+  it("DET-14: looks closer around a kept sample that nearly got cut, and finds the noise the coarse pass stepped over", async () => {
+    // static from 50.5 s to the end, broken by a moment the classifier calls breakup with p 0.68:
+    // the coarse samples land on 50 s (clean), 55 s (that breakup) and the last frame (clean)
+    const video = fakeVideo({
+      durationMs: 60_000,
+      ranges: [
+        { startMs: 50_500, endMs: 54_000, label: "noise" },
+        { startMs: 54_000, endMs: 55_500, label: "breakup", pNoise: 0.68 },
+        { startMs: 55_500, endMs: 59_000, label: "noise" },
+      ],
+    });
+
+    const result = await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    expect(result.segments).toEqual([
+      { startMs: 0, endMs: 50_520 },
+      { startMs: 54_000, endMs: 55_520 },
+      { startMs: 59_000, endMs: 60_000 },
+    ]);
+  });
+
+  it("DET-14: a breakup sample the classifier is sure of costs no extra frames", async () => {
+    const video = fakeVideo({ durationMs: 60_000, ranges: [{ startMs: 54_000, endMs: 56_000, label: "breakup", pNoise: 0.2 }] });
+
+    const result = await scanVideo("v.mp4", video, { stepMs: 5_000 });
+
+    expect(result.segments).toEqual([{ startMs: 0, endMs: 60_000 }]);
+    expect(video.classified).toHaveLength(13); // 0, 5, … 55 s and the last frame
+  });
+
   it("classifies a few dozen frames, not every frame", async () => {
     const video = fakeVideo({
       durationMs: FIVE_MINUTES,
@@ -142,15 +172,15 @@ describe("scanVideo", () => {
     ]);
   });
 
-  it("returns every classified frame in time order, for the confidence strip", async () => {
+  it("TL-08: returns every classified frame in time order, with what decided it", async () => {
     const video = fakeVideo({ durationMs: 20_000, ranges: [{ startMs: 8_000, endMs: 20_000, label: "noise" }] });
 
     const { verdicts } = await scanVideo("v.mp4", video, { stepMs: 5_000 });
 
     const times = verdicts.map((v) => v.timeMs);
     expect(times).toEqual([...times].sort((a, b) => a - b));
-    expect(verdicts[0]).toEqual({ timeMs: 0, label: "clean", pNoise: 0 });
-    expect(verdicts.at(-1)).toEqual({ timeMs: 19_960, label: "noise", pNoise: 1 });
+    expect(verdicts[0]).toEqual({ timeMs: 0, label: "clean", pNoise: 0, stage: "features" });
+    expect(verdicts.at(-1)).toEqual({ timeMs: 19_960, label: "noise", pNoise: 1, stage: "features" });
   });
 });
 
