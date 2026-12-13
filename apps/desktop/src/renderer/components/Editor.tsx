@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { clock } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { FlightsPanel } from "./FlightsPanel.js";
+import { EncodeSettings } from "./EncodeSettings.js";
 import { LibraryPanel } from "./LibraryPanel.js";
 import { SettingsPanel } from "./SettingsPanel.js";
 import { WorkPanel } from "./WorkPanel.js";
@@ -14,16 +15,19 @@ const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4];
 /** The segment the playhead is in, or -1. */
 const segmentAt = (t: Timeline, ms: number): number => t.segments.findIndex((s) => s.startMs <= ms && ms < s.endMs);
 
-export function Editor({ settings }: { settings: boolean }) {
+/** What the side panel beside the player shows; the top bar's toggles choose it. */
+export type SidePanel = "flights" | "settings" | "encode";
+
+export function Editor({ side }: { side: SidePanel }) {
   const library = useLibrary();
   const video = library.videos.find((v) => v.path === library.selected) ?? null;
   return (
     <div className="editor">
       <LibraryPanel />
       <main className="stage">{video ? <Player key={video.path} video={video} /> : <div className="empty small">Choose a video in the library.</div>}</main>
-      {settings ? (
+      {side !== "flights" ? (
         <aside className="side">
-          <SettingsPanel example={video?.name} />
+          {side === "settings" ? <SettingsPanel example={video?.name} /> : <EncodeSettings />}
           <WorkPanel />
         </aside>
       ) : (

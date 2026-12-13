@@ -4,7 +4,7 @@
  * folder the user picked (main keeps that list; see grants.json in main).
  */
 import path from "node:path";
-import type { OutputFile, OutputPart } from "@fpvnoise/core";
+import { VIDEO_CODECS, type EncodeOptions, type OutputFile, type OutputPart } from "@fpvnoise/core";
 import type { ScanRequest } from "../shared/ipc.js";
 
 export class PathGuard {
@@ -54,6 +54,21 @@ export function checkOutputFile(value: unknown, guard: PathGuard): OutputFile {
       return { source: guard.check(p["source"]), startMs: p["startMs"], endMs: p["endMs"] };
     }),
   };
+}
+
+/** OUT-15: the re-encode choice; undefined means stream copy. */
+export function checkEncode(value: unknown): EncodeOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) throw new TypeError("an encode choice must be an object");
+  const codec = VIDEO_CODECS.find((c) => c === value["codec"]);
+  if (!codec) throw new TypeError(`codec must be one of ${VIDEO_CODECS.join(", ")}`);
+  const kbps = value["videoKbps"];
+  if (!Number.isInteger(kbps) || (kbps as number) < 100 || (kbps as number) > 200_000) throw new TypeError("videoKbps must be a whole number from 100 to 200000");
+  const height = value["maxHeight"];
+  if (height !== undefined && (!Number.isInteger(height) || (height as number) < 144 || (height as number) > 4_320)) {
+    throw new TypeError("maxHeight must be a whole number from 144 to 4320");
+  }
+  return { codec, videoKbps: kbps as number, ...(height !== undefined ? { maxHeight: height as number } : {}) };
 }
 
 export function checkScanRequest(value: unknown): ScanRequest {

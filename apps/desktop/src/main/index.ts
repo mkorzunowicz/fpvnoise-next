@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, protocol, utilityProcess, type IpcMainInvokeEvent, type UtilityProcess } from "electron";
 import { CHANNELS, VIDEO_SCHEME, type WorkerReply, type WorkerRequest } from "../shared/ipc.js";
 import { addable } from "./addable.js";
-import { checkOutputFile, checkScanRequest, PathGuard } from "./guard.js";
+import { checkEncode, checkOutputFile, checkScanRequest, PathGuard } from "./guard.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const guard = new PathGuard({ caseInsensitive: process.platform !== "linux" });
@@ -188,9 +188,12 @@ function registerIpc(): void {
   handle(CHANNELS.scan, (event, id, p, request) =>
     ask({ id: workId(id), op: "scan", path: guard.check(p), request: checkScanRequest(request) }, event.sender),
   );
-  handle(CHANNELS.save, (event, id, file, overwrite) =>
-    ask({ id: workId(id), op: "save", file: checkOutputFile(file, guard), overwrite: overwrite === true }, event.sender),
-  );
+  handle(CHANNELS.save, (event, id, file, options) => {
+    const o = (typeof options === "object" && options !== null ? options : {}) as Record<string, unknown>;
+    const encode = checkEncode(o["encode"]);
+    return ask({ id: workId(id), op: "save", file: checkOutputFile(file, guard), overwrite: o["overwrite"] === true, ...(encode ? { encode } : {}) }, event.sender);
+  });
+  handle(CHANNELS.encoders, () => ask({ id: randomUUID(), op: "encoders" }));
   ipcMain.on(CHANNELS.cancel, (event, id) => {
     trusted(event);
     worker?.postMessage({ id: randomUUID(), op: "cancel", target: workId(id) } satisfies WorkerRequest);

@@ -47,7 +47,7 @@ it (for example `DET-04`).
 
 After the ID, a mark says how far it is built: `done`, `partial: <what is missing>` or `todo`
 (a `#N` names the GitHub issue that tracks it). Update the mark in the commit that changes it.
-On 2026-12-13: 79 done, 9 partial, 16 todo.
+On 2026-12-13: 80 done, 11 partial, 16 todo.
 
 ## Glossary
 

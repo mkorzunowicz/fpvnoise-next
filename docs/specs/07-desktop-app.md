@@ -58,5 +58,6 @@ timeline under the player, controls.
 ## Settings
 
 - **APP-07** `done` Settings persist between runs (v1's README listed this as a TODO).
-- **APP-08** `done` Settings: step, min segment, bridge gap, padding, auto-link, output folder, output name
-  pattern, overwrite policy, concurrency.
+- **APP-08** `partial: no concurrency setting yet (DET-11)` Settings: step, min segment, bridge gap,
+  padding, auto-link, output folder, output name pattern, overwrite policy, concurrency. Re-encoding
+  (OUT-15) has its own panel, opened from the top bar, which shows the current choice.

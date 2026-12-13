@@ -1,9 +1,9 @@
-import { planOutput } from "@fpvnoise/core";
 import { useAddVideos, useLibrary, useStore } from "../useLibrary.js";
-import { entriesOf } from "./FlightsPanel.js";
+import type { SidePanel } from "./Editor.js";
+import { encodeSummary } from "./EncodeSettings.js";
 import { ScanAllButton } from "./ScanAllButton.js";
 
-export function TopBar(props: { settings: boolean; onSettings: (open: boolean) => void }) {
+export function TopBar(props: { side: SidePanel; onSide: (side: SidePanel) => void }) {
   const store = useStore();
   const library = useLibrary();
   const add = useAddVideos();
@@ -17,7 +17,7 @@ export function TopBar(props: { settings: boolean; onSettings: (open: boolean) =
     const videos = await window.fpvnoise.pickFolders();
     if (videos) await add(videos);
   };
-  const all = planOutput(entriesOf(library), {});
+  const all = store.plan("all");
   const count = all.ok ? all.files.length : 0;
   return (
     <header className="toolbar">
@@ -40,7 +40,11 @@ export function TopBar(props: { settings: boolean; onSettings: (open: boolean) =
         </>
       ) : null}
       <span className="spacer" />
-      <button type="button" aria-pressed={props.settings} onClick={() => props.onSettings(!props.settings)}>⚙ Settings</button>
+      {/* each toggle swaps the side panel; pressing it again goes back to the flights */}
+      <button type="button" aria-pressed={props.side === "encode"} onClick={() => props.onSide(props.side === "encode" ? "flights" : "encode")}>
+        {encodeSummary(library.settings.encode)}
+      </button>
+      <button type="button" aria-pressed={props.side === "settings"} onClick={() => props.onSide(props.side === "settings" ? "flights" : "settings")}>⚙ Settings</button>
       <span className="muted" title="detectorVersion (CLS-11)">Detector {library.detectorVersion}</span>
     </header>
   );

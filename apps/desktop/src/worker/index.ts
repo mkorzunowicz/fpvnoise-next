@@ -70,13 +70,19 @@ async function handle(req: WorkerRequest): Promise<unknown> {
         running.delete(req.id);
       }
     }
+    case "encoders":
+      return engine.encoders();
     case "save": {
       const controller = new AbortController();
       running.set(req.id, controller);
       try {
         return await engine.save(
           req.file,
-          { overwrite: req.overwrite, onProgress: (p) => reply({ id: req.id, progress: { kind: "save", doneMs: p.doneMs, totalMs: p.totalMs } }) },
+          {
+            overwrite: req.overwrite,
+            ...(req.encode ? { encode: req.encode } : {}),
+            onProgress: (p) => reply({ id: req.id, progress: { kind: "save", doneMs: p.doneMs, totalMs: p.totalMs } }),
+          },
           controller.signal,
         );
       } finally {

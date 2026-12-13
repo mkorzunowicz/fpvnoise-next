@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkOutputFile, checkScanRequest, PathGuard } from "./guard.js";
+import { checkEncode, checkOutputFile, checkScanRequest, PathGuard } from "./guard.js";
 
 const root = path.resolve("/dvr");
 const inRoot = (...p: string[]): string => path.join(root, ...p);
@@ -49,5 +49,16 @@ describe("IPC path guard (docs/agents/electron.md: validate as if from the inter
     expect(() => checkScanRequest({ ...ok, stepMs: 0 })).toThrow(/stepMs/);
     expect(() => checkScanRequest({ ...ok, postProcess: { ...ok.postProcess, padAfterMs: -1 } })).toThrow(/padAfterMs/);
     expect(() => checkScanRequest("5000")).toThrow();
+  });
+
+  it("OUT-15: takes only a known codec, a sane bitrate and height; none means stream copy", () => {
+    expect(checkEncode(undefined)).toBeUndefined();
+    expect(checkEncode({ codec: "av1", videoKbps: 2_500, maxHeight: 720 })).toEqual({ codec: "av1", videoKbps: 2_500, maxHeight: 720 });
+    expect(checkEncode({ codec: "h264", videoKbps: 4_000 })).toEqual({ codec: "h264", videoKbps: 4_000 });
+    expect(() => checkEncode({ codec: "libx264", videoKbps: 4_000 })).toThrow(/codec/);
+    expect(() => checkEncode({ codec: "h264", videoKbps: 0 })).toThrow(/videoKbps/);
+    expect(() => checkEncode({ codec: "h264", videoKbps: 4_000, maxHeight: "720; rm -rf" })).toThrow(/maxHeight/);
+    expect(() => checkEncode({ codec: "h264", videoKbps: 4_000, maxHeight: 99_999 })).toThrow(/maxHeight/);
+    expect(() => checkEncode("h264")).toThrow();
   });
 });

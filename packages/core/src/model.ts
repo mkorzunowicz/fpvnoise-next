@@ -72,6 +72,17 @@ export interface LibraryFile {
   entries: LibraryEntry[];
 }
 
+/** The codecs a flight can be re-encoded to (OUT-15). */
+export type VideoCodec = "h264" | "hevc" | "av1";
+
+/** OUT-15: re-encode instead of stream copy. MP4 with AAC audio; never scaled up past the source. */
+export interface EncodeOptions {
+  codec: VideoCodec;
+  /** Scale down to this height when the source is taller; the source's height when left out. */
+  maxHeight?: number;
+  videoKbps: number;
+}
+
 /** One piece of an output file. 06-output. */
 export interface OutputPart {
   source: string;

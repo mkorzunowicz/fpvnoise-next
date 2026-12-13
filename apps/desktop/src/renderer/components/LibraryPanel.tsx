@@ -1,9 +1,7 @@
-import { planOutput } from "@fpvnoise/core";
 import { bitrateMbps, filterVideos, formatBytes, HIGH_BITRATE_MBPS, type VideoView } from "@fpvnoise/library-store";
 import { useEffect, useRef, useState } from "react";
 import { clock } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
-import { entriesOf } from "./FlightsPanel.js";
 import { Thumb } from "./Thumb.js";
 
 const STATE: Record<VideoView["state"], [string, string]> = {
@@ -42,7 +40,7 @@ export function LibraryPanel() {
     );
   }
 
-  const plan = planOutput(entriesOf(library), {});
+  const plan = store.plan("all");
   const flights = (v: VideoView): number =>
     plan.ok ? plan.files.filter((f) => f.parts[0]?.source === v.path).length : (v.timeline?.segments.length ?? 0);
   /** All of the video's footage belongs to a flight that starts in an earlier one (LNK-07). */

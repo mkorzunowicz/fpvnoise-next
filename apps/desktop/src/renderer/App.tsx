@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from "react";
-import { Editor } from "./components/Editor.js";
+import { Editor, type SidePanel } from "./components/Editor.js";
 import { TopBar } from "./components/TopBar.js";
 import { useAddVideos, useLibrary } from "./useLibrary.js";
 
@@ -8,7 +8,7 @@ const carriesFiles = (e: DragEvent): boolean => e.dataTransfer.types.includes("F
 export function App({ problems }: { problems: string[] }) {
   const library = useLibrary();
   const add = useAddVideos();
-  const [settings, setSettings] = useState(false);
+  const [side, setSide] = useState<SidePanel>("flights");
   const [dragging, setDragging] = useState(false);
 
   // LIB-01: files and folders dropped anywhere on the window
@@ -29,7 +29,7 @@ export function App({ problems }: { problems: string[] }) {
       onDragLeave={(e) => e.relatedTarget === null && setDragging(false)}
       onDrop={(e) => void drop(e)}
     >
-      <TopBar settings={settings} onSettings={setSettings} />
+      <TopBar side={side} onSide={setSide} />
       {problems.map((p) => (
         <div className="banner" key={p}>{p}</div>
       ))}
@@ -40,7 +40,7 @@ export function App({ problems }: { problems: string[] }) {
           <p>Use Open folder…, or drop videos or folders here. fpvnoise finds the static, keeps the flights and saves them without re-encoding. Your videos are never changed.</p>
         </div>
       ) : (
-        <Editor settings={settings} />
+        <Editor side={side} />
       )}
       {dragging ? <div className="drop-over">Drop to add videos</div> : null}
     </div>

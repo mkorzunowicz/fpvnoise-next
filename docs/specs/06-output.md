@@ -33,7 +33,8 @@ it without touching any files.
 
 ## Writing files
 
-- **OUT-06** `done` Output is stream copy only (no re-encoding), so quality is identical to the source.
+- **OUT-06** `done` Output is stream copy by default (no re-encoding), so quality is identical to the
+  source. Re-encoding is an explicit choice (OUT-15).
 - **OUT-07** `done` Times are passed to the cutter in milliseconds; nothing in the chain rounds them to
   seconds (v1 lost up to 1 s at each end).
 - **OUT-08** `done: smart cut not built` Stream copy can only start a file on a keyframe. By default the start is moved back to
@@ -52,6 +53,22 @@ it without touching any files.
   and the space saved compared to the sources. Its totals give the noise time removed and the
   space saved, each also as a share of the source videos the written files came from (each source
   counted once; files that failed are left out).
+
+## Optional: re-encoding
+
+Most DVRs compress lightly while recording (MJPEG AVI files run at 20-35 Mbit/s), so a re-encoded
+flight can be far smaller than a stream copy. It costs time and some quality, so it is opt-in.
+
+- **OUT-15** `done` The user MAY choose to re-encode instead of stream copy, picking the codec
+  (H.264, HEVC, AV1), a maximum height (the source's, 1080, 720 or 480; never scaled up) and a
+  video bitrate. Re-encoded files are MP4 with AAC audio, whatever the source container. A
+  hardware encoder is used when one works on the machine (found by a trial encode, not by the
+  build's list), otherwise a software encoder in the LGPL build: OpenH264 for H.264, SVT-AV1 for
+  AV1. HEVC has no working software encoder in the build, so it is offered only with hardware.
+  GPL encoders (x264, x265) are never used (ADR 0004).
+- **OUT-16** `done` A re-encoded file starts exactly at the segment start (no move back to a
+  keyframe, OUT-08) and is verified and renamed like any output (OUT-09…OUT-11).
+- **OUT-17** `partial: progress is tested; cancelling mid-file is not (test clips encode too fast)` Re-encoding reports progress within a file and is cancellable within it.
 
 ## Optional: removing the originals
 

@@ -5,7 +5,7 @@
  */
 import { createDetector, parseStage1Bundle, type Classify } from "../classifier/index.js";
 import { frameSimilarity } from "../link/index.js";
-import type { MediaInfo, OutputFile, Timeline } from "../model.js";
+import type { EncodeOptions, MediaInfo, OutputFile, Timeline, VideoCodec } from "../model.js";
 import type { CancelSignal, CnnRunner, Cutter, CutProgress, FrameSource, RgbFrame } from "../ports.js";
 import { CLASSIFIER_FRAME_HEIGHT, scanVideo, toTimeline, type PostProcessSettings, type RawSegment, type ScanProgress, type ScanVerdict } from "../scan/index.js";
 
@@ -42,8 +42,14 @@ export interface Engine {
   probe(uri: string, signal?: CancelSignal): Promise<MediaInfo>;
   /** Throws ScanCancelledError when cancelled; the caller keeps its previous timeline (DET-07). */
   scan(uri: string, options: EngineScanOptions): Promise<EngineScanResult>;
-  /** One output file, by stream copy, through a verified temporary file (OUT-06…OUT-11). */
-  save(file: OutputFile, options: { overwrite: boolean; onProgress?: (p: CutProgress) => void }, signal?: CancelSignal): Promise<SaveResult>;
+  /** One output file, by stream copy or re-encoded (OUT-15), through a verified temporary file (OUT-06…OUT-11). */
+  save(
+    file: OutputFile,
+    options: { overwrite: boolean; encode?: EncodeOptions; onProgress?: (p: CutProgress) => void },
+    signal?: CancelSignal,
+  ): Promise<SaveResult>;
+  /** OUT-15: the encoder that works on this machine for each codec; a codec with none is left out. */
+  encoders(signal?: CancelSignal): Promise<Partial<Record<VideoCodec, string>>>;
   /** A frame for the library list (LIB-08). */
   thumbnail(uri: string, atMs: number, height?: number): Promise<RgbFrame>;
   /** LNK-04: how alike the last frame of `a` and the first frame of `b` are, -1 to 1. */
@@ -77,6 +83,7 @@ export function createEngine(
       };
     },
     save: (file, o, signal) => ports.cutter.write(file, o, signal),
+    encoders: (signal) => ports.cutter.encoders(signal),
     async thumbnail(uri, atMs, height = THUMBNAIL_HEIGHT) {
       const [frame] = await ports.source.frames(uri, { timeMs: atMs, height, count: 1 });
       if (!frame) throw new RangeError(`no frame at ${atMs} ms in ${uri}`);

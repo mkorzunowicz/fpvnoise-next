@@ -18,6 +18,9 @@ license can be chosen freely. The goal is broad reuse, including by other apps.
   no encoders at all, so nothing is lost. The preview copies (APP-02) need a video encoder; they use
   VP9 (`libvpx`, BSD) in WebM, limited-range 4:2:0, which Chromium plays. `mpeg4`, suggested here
   first, makes files Chromium cannot play.
+- Re-encoded output (OUT-15, opt-in) uses only encoders an LGPL build carries: the platform's
+  hardware encoders (NVENC, Quick Sync, AMF, Media Foundation), OpenH264 (BSD) and SVT-AV1 (BSD).
+  Kvazaar (BSD, HEVC) is in the build but crashed on every input in testing, so it is not used.
 - Releases include FFmpeg's license text and a link to the exact source of the bundled build.
 - On the web, ffmpeg.wasm's default core includes GPL encoders. Use or build an LGPL core.
 - Third-party code and weights must be MIT, BSD, Apache-2.0 or similar. Pretrained model weights

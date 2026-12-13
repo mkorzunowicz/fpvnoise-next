@@ -14,16 +14,20 @@ import {
   proposeLinks,
   samePath,
   toTimeline,
+  VIDEO_CODECS,
+  type EncodeOptions,
   type CancelSignal,
   type Engine,
   type EntryState,
   type LibraryEntry,
   type LibraryFile,
   type MediaInfo,
+  type OutputPlan,
   type PostProcessSettings,
   type SaveResult,
   type ScanVerdict,
   type Timeline,
+  type VideoCodec,
 } from "@fpvnoise/core";
 
 export * from "./geometry.js";
@@ -56,6 +60,16 @@ export interface Settings {
   namePattern: string;
   /** OUT-05: replace existing files instead of skipping them. */
   overwrite: boolean;
+  /** OUT-15: re-encode instead of stream copy; kept while off, so turning it on again restores the choice. */
+  encode: EncodeSetting;
+}
+
+/** OUT-15. `maxHeight: null` keeps the source's height. */
+export interface EncodeSetting {
+  enabled: boolean;
+  codec: VideoCodec;
+  maxHeight: number | null;
+  videoKbps: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -64,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoLink: true,
   namePattern: DEFAULT_NAME_PATTERN,
   overwrite: false,
+  encode: { enabled: false, codec: "h264", maxHeight: null, videoKbps: 4_000 },
 };
 
 export interface VideoView {
@@ -139,6 +154,8 @@ export interface LibraryStore {
   link(path: string, next: string | null): void;
   /** Plans and writes the flights touching `target` (OUT-01). Existing files are skipped unless `overwrite`, which defaults to the setting (OUT-05). */
   save(target: readonly string[] | "all", options?: { overwrite?: boolean }): Promise<void>;
+  /** The files `save(target)` would write, named by the current settings: what a UI shows before saving. */
+  plan(target: readonly string[] | "all"): OutputPlan;
   updateSettings(change: Partial<Settings>): void;
 }
 
@@ -174,6 +191,18 @@ function cancelSource(): { signal: CancelSignal; cancel(): void } {
 const nameOf = (path: string): string => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+function parseEncode(value: unknown): EncodeSetting {
+  const o = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const d = DEFAULT_SETTINGS.encode;
+  const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  return {
+    enabled: o["enabled"] === true,
+    codec: VIDEO_CODECS.find((c) => c === o["codec"]) ?? d.codec,
+    maxHeight: positive(o["maxHeight"]) ? Math.round(o["maxHeight"]) : null,
+    videoKbps: positive(o["videoKbps"]) ? Math.round(o["videoKbps"]) : d.videoKbps,
+  };
+}
+
 function parseSettings(value: unknown): Settings {
   const o = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const pp = (typeof o["postProcess"] === "object" && o["postProcess"] !== null ? o["postProcess"] : {}) as Record<string, unknown>;
@@ -190,8 +219,15 @@ function parseSettings(value: unknown): Settings {
     autoLink: typeof o["autoLink"] === "boolean" ? o["autoLink"] : DEFAULT_SETTINGS.autoLink,
     namePattern: typeof o["namePattern"] === "string" && o["namePattern"] ? o["namePattern"] : DEFAULT_SETTINGS.namePattern,
     overwrite: o["overwrite"] === true,
+    encode: parseEncode(o["encode"]),
     ...(typeof o["outputDir"] === "string" && o["outputDir"] ? { outputDir: o["outputDir"] } : {}),
   };
+}
+
+/** The engine's encode option for a setting: none when re-encoding is off. */
+function encodeOptions(e: EncodeSetting): { encode?: EncodeOptions } {
+  if (!e.enabled) return {};
+  return { encode: { codec: e.codec, videoKbps: e.videoKbps, ...(e.maxHeight !== null ? { maxHeight: e.maxHeight } : {}) } };
 }
 
 export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
@@ -238,6 +274,17 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       rescanOffered: Boolean(e.timeline) && (outdated || i.changedOnDisk),
     };
   };
+
+  const planFor = (target: readonly string[] | "all"): OutputPlan =>
+    planOutput(
+      items.map((i) => i.entry),
+      {
+        ...(settings.outputDir ? { outputDir: settings.outputDir } : {}),
+        namePattern: settings.namePattern,
+        ...(settings.encode.enabled ? { extension: ".mp4" } : {}), // OUT-15: re-encoded files are MP4
+        ...(target === "all" ? {} : { only: target.map((p) => find(p)?.entry.path ?? p) }),
+      },
+    );
 
   const libraryFile = (): LibraryFile => ({ format: "fpvnoise-library", version: 1, entries: items.map((i) => i.entry) });
 
@@ -492,16 +539,11 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       changed({ persist: true });
     },
 
+    plan: planFor,
+
     async save(target, options = {}) {
       busy();
-      const plan = planOutput(
-        items.map((i) => i.entry),
-        {
-          ...(settings.outputDir ? { outputDir: settings.outputDir } : {}),
-          namePattern: settings.namePattern,
-          ...(target === "all" ? {} : { only: target.map((p) => find(p)?.entry.path ?? p) }),
-        },
-      );
+      const plan = planFor(target);
       if (!plan.ok) {
         lastSave = { written: [], failed: [], planError: plan.reason };
         changed();
@@ -518,7 +560,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
           work = { kind: "saving", current: file.path, done, total: plan.files.length };
           changed();
           try {
-            const result = await engine.save(file, { overwrite: options.overwrite ?? settings.overwrite }, source.signal);
+            const result = await engine.save(file, { overwrite: options.overwrite ?? settings.overwrite, ...encodeOptions(settings.encode) }, source.signal);
             report.written.push(result);
             totals.outputBytes += result.sizeBytes;
             totals.keptMs += result.durationMs;

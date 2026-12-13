@@ -3,7 +3,7 @@
  * names and payload types, imported by both sides. The preload script exposes `DesktopApi` as
  * `window.fpvnoise`; nothing else crosses.
  */
-import type { EngineScanResult, MediaInfo, OutputFile, PostProcessSettings, RgbFrame, SaveResult, ScanProgress } from "@fpvnoise/core";
+import type { EncodeOptions, EngineScanResult, MediaInfo, OutputFile, PostProcessSettings, RgbFrame, SaveResult, ScanProgress, VideoCodec } from "@fpvnoise/core";
 
 export const CHANNELS = {
   info: "app:info",
@@ -15,6 +15,7 @@ export const CHANNELS = {
   probe: "engine:probe",
   scan: "engine:scan",
   save: "engine:save",
+  encoders: "engine:encoders",
   thumbnail: "engine:thumbnail",
   continuity: "engine:continuity",
   pickOutputFolder: "app:pick-output-folder",
@@ -58,7 +59,10 @@ export interface DesktopApi {
   probe(path: string): Promise<MediaInfo>;
   /** `id` names the work for progress events and cancel. */
   scan(id: string, path: string, request: ScanRequest): Promise<EngineScanResult>;
-  save(id: string, file: OutputFile, overwrite: boolean): Promise<SaveResult>;
+  /** `encode` re-encodes instead of stream copy (OUT-15). */
+  save(id: string, file: OutputFile, options: { overwrite: boolean; encode?: EncodeOptions }): Promise<SaveResult>;
+  /** OUT-15: the encoder that works on this machine for each codec; found once, then remembered. */
+  encoders(): Promise<Partial<Record<VideoCodec, string>>>;
   thumbnail(path: string, atMs: number): Promise<RgbFrame>;
   /** LNK-04: how alike the last frame of `a` and the first of `b` are. */
   continuity(a: string, b: string): Promise<number>;
@@ -74,7 +78,8 @@ export type WorkerRequest =
   | { id: string; op: "info" }
   | { id: string; op: "probe"; path: string }
   | { id: string; op: "scan"; path: string; request: ScanRequest }
-  | { id: string; op: "save"; file: OutputFile; overwrite: boolean }
+  | { id: string; op: "save"; file: OutputFile; overwrite: boolean; encode?: EncodeOptions }
+  | { id: string; op: "encoders" }
   | { id: string; op: "thumbnail"; path: string; atMs: number }
   | { id: string; op: "continuity"; a: string; b: string }
   | { id: string; op: "preview"; path: string; dest: string }

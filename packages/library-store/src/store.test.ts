@@ -2,6 +2,7 @@ import {
   DEFAULT_POST_PROCESS,
   moveStart,
   ScanCancelledError,
+  type EncodeOptions,
   type Engine,
   type EngineScanOptions,
   type MediaInfo,
@@ -9,7 +10,7 @@ import {
   type Timeline,
 } from "@fpvnoise/core";
 import { describe, expect, it } from "vitest";
-import { openLibraryStore, type LibraryStore, type StoreDeps } from "./index.js";
+import { DEFAULT_SETTINGS, openLibraryStore, type LibraryStore, type StoreDeps } from "./index.js";
 
 const media = (durationMs: number): MediaInfo => ({
   durationMs, frameDurationMs: 40, width: 1280, height: 960, fps: 25, codec: "h264", container: "mp4",
@@ -23,6 +24,8 @@ interface FakeEngine extends Engine {
   saved: OutputFile[];
   /** The overwrite flag of each save. */
   overwrites: boolean[];
+  /** The re-encode choice of each save (OUT-15). */
+  encodes: (EncodeOptions | undefined)[];
   /** "A>B" pairs asked about, and the similarity to answer (0.9 when not set). */
   compared: string[];
   similarity: Record<string, number>;
@@ -37,6 +40,7 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
     scanned: [],
     saved: [],
     overwrites: [],
+    encodes: [],
     compared: [],
     similarity: {},
     hold() {
@@ -70,10 +74,14 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
     },
     async save(file, o) {
       engine.overwrites.push(o.overwrite);
+      engine.encodes.push(o.encode);
       if (file.path.includes("_exists") && !o.overwrite) throw new Error(`${file.path} exists; not overwritten (OUT-05)`);
       engine.saved.push(file);
       const durationMs = file.parts.reduce((sum, p) => sum + p.endMs - p.startMs, 0);
       return { path: file.path, sizeBytes: durationMs, durationMs }; // one byte per ms
+    },
+    async encoders() {
+      return { h264: "libopenh264" };
     },
     async thumbnail() {
       return { timeMs: 0, width: 1, height: 1, data: new Uint8Array(3) };
@@ -393,6 +401,47 @@ describe("settings (APP-07, APP-08)", () => {
     expect(engine.saved.map((f) => f.path)).toEqual(["D:/dvr/split/ORQA0001_exists_1.MP4", "D:/dvr/split/ORQA0001_exists_2.MP4"]);
     expect(engine.overwrites).toEqual([true, true]);
     expect(store.getSnapshot().lastSave?.failed).toEqual([]);
+  });
+
+  it("OUT-15: with re-encoding on, saves MP4 files with the chosen codec, height and bitrate; the choice persists", async () => {
+    const engine = fakeEngine(GAPPY);
+    const d = deps(engine);
+    const store = await openLibraryStore(d);
+    await store.addVideos([ONE]);
+    await store.scan([ONE]);
+    expect(store.getSnapshot().settings.encode).toEqual({ enabled: false, codec: "h264", maxHeight: null, videoKbps: 4_000 });
+
+    store.updateSettings({ encode: { enabled: true, codec: "av1", maxHeight: 720, videoKbps: 2_500 } });
+    await store.save([ONE]);
+    expect(engine.saved.map((f) => f.path)).toEqual(["D:/dvr/split/ORQA0001_1.mp4", "D:/dvr/split/ORQA0001_2.mp4"]);
+    expect(engine.encodes).toEqual([{ codec: "av1", maxHeight: 720, videoKbps: 2_500 }, { codec: "av1", maxHeight: 720, videoKbps: 2_500 }]);
+
+    const reopened = await openLibraryStore(deps(fakeEngine(GAPPY), d.writes.at(-1)));
+    expect(reopened.getSnapshot().settings.encode).toEqual({ enabled: true, codec: "av1", maxHeight: 720, videoKbps: 2_500 });
+  });
+
+  it("OUT-15: stream copy passes no encode choice, and a bad one on disk falls back to the default", async () => {
+    const engine = fakeEngine(GAPPY);
+    const store = await openLibraryStore(deps(engine, { settings: { encode: { enabled: "yes", codec: "x265", maxHeight: -1, videoKbps: "fast" } } }));
+    expect(store.getSnapshot().settings.encode).toEqual({ enabled: false, codec: "h264", maxHeight: null, videoKbps: 4_000 });
+    await store.addVideos([ONE]);
+    await store.scan([ONE]);
+    await store.save([ONE]);
+    expect(engine.saved.map((f) => f.path)).toEqual(["D:/dvr/split/ORQA0001_1.MP4", "D:/dvr/split/ORQA0001_2.MP4"]);
+    expect(engine.encodes).toEqual([undefined, undefined]);
+  });
+
+  it("OUT-04, OUT-15: the plan a UI shows names the files exactly as saving writes them", async () => {
+    const engine = fakeEngine(GAPPY);
+    const store = await openLibraryStore(deps(engine));
+    await store.addVideos([ONE]);
+    await store.scan([ONE]);
+    store.updateSettings({ namePattern: "flight {n} {name}", outputDir: "E:/flights", encode: { ...DEFAULT_SETTINGS.encode, enabled: true } });
+
+    const shown = store.plan([ONE]);
+    await store.save([ONE]);
+    expect(shown.ok && shown.files).toEqual(engine.saved);
+    expect(engine.saved.map((f) => f.path)).toEqual(["E:/flights/flight 1 ORQA0001.mp4", "E:/flights/flight 2 ORQA0001.mp4"]);
   });
 
   it("OUT-03: an empty output folder goes back to split/ next to each video", async () => {

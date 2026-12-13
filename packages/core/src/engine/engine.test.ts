@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { OutputFile } from "../model.js";
+import type { EncodeOptions, OutputFile } from "../model.js";
 import { LINK_SIMILARITY } from "../link/index.js";
 import type { Cutter, FrameSource } from "../ports.js";
 import { CLASSIFIER_FRAME_HEIGHT, DEFAULT_POST_PROCESS, ScanCancelledError } from "../scan/index.js";
@@ -9,12 +9,17 @@ import { createEngine, loadDetector } from "./index.js";
 
 const FIVE_MINUTES = 300_000;
 
-function recordingCutter(): Cutter & { written: OutputFile[] } {
+function recordingCutter(): Cutter & { written: OutputFile[]; encodes: (EncodeOptions | undefined)[] } {
   return {
     written: [],
-    async write(file) {
+    encodes: [],
+    async write(file, o) {
       this.written.push(file);
+      this.encodes.push(o.encode);
       return { path: file.path, sizeBytes: 100, durationMs: file.parts.reduce((t, p) => t + p.endMs - p.startMs, 0) };
+    },
+    async encoders() {
+      return { h264: "libopenh264", av1: "libsvtav1" };
     },
   };
 }
@@ -73,6 +78,17 @@ describe("createEngine (ADR 0006)", () => {
     expect(await engine.save(file, { overwrite: false })).toEqual({ path: file.path, sizeBytes: 100, durationMs: 1_000 });
     expect(cutter.written).toEqual([file]);
     expect(engine.detectorVersion).toBe("stage1-0+stage2-0");
+  });
+
+  it("OUT-15: passes the re-encode choice to the cutter, and says which codecs this machine can encode", async () => {
+    const cutter = recordingCutter();
+    const engine = engineFor(fakeVideo({ durationMs: FIVE_MINUTES }), cutter);
+    const file = { path: "d/split/v_1.mp4", parts: [{ source: "v.AVI", startMs: 0, endMs: 1_000 }] };
+    const encode: EncodeOptions = { codec: "av1", maxHeight: 720, videoKbps: 3_000 };
+
+    await engine.save(file, { overwrite: false, encode });
+    expect(cutter.encodes).toEqual([encode]);
+    expect(await engine.encoders()).toEqual({ h264: "libopenh264", av1: "libsvtav1" });
   });
 
   it("LIB-08: takes a thumbnail frame at the requested height", async () => {

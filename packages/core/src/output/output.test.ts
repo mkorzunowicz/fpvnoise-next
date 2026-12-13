@@ -108,6 +108,11 @@ describe("output name pattern (OUT-04)", () => {
     expect(names("flight {n} of {name}")).toEqual(["D:/dvr/split/flight 1 of ORQA0237.MP4", "D:/dvr/split/flight 2 of ORQA0237.MP4"]);
   });
 
+  it("OUT-15: re-encoded files take the extension of their new container", () => {
+    const plan = planOutput([entry("D:/dvr/PICT0047.AVI", 20_000, [seg(0, 10_000)])], { extension: ".mp4" });
+    expect(plan.ok && plan.files.map((f) => f.path)).toEqual(["D:/dvr/split/PICT0047_1.mp4"]);
+  });
+
   it("OUT-02: refuses a pattern without {n}, which would give two flights one name, and writes nothing", () => {
     expect(names("{name}")).toMatch(/\{n\}/);
   });

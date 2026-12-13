@@ -2,13 +2,18 @@
  * The output plan: which files to write, each an ordered list of parts (docs/specs/06-output.md).
  * Pure: the whole plan is built and checked before any file is written (OUT-01, OUT-02).
  */
-import type { LibraryEntry, OutputFile, OutputPart } from "../model.js";
+import type { LibraryEntry, OutputFile, OutputPart, VideoCodec } from "../model.js";
+
+/** The codecs a flight can be re-encoded to (OUT-15), in the order a UI offers them. */
+export const VIDEO_CODECS: readonly VideoCodec[] = ["h264", "hevc", "av1"];
 
 export interface PlanOptions {
   /** OUT-03: every file goes here instead of `split/` next to its first source. Forward slashes. */
   outputDir?: string;
   /** OUT-04: file name without extension; {name} is the first source's name, {n} the flight number. */
   namePattern?: string;
+  /** OUT-15: the extension of re-encoded files (".mp4"); stream copy keeps the source's. */
+  extension?: string;
   /** Plan only the flights with a part from one of these videos. */
   only?: readonly string[];
 }
@@ -103,7 +108,7 @@ export function planOutput(library: readonly LibraryEntry[], options: PlanOption
       n += 1;
       if (only && !parts.some((p) => only.has(p.source))) return;
       const name = pattern.replaceAll("{name}", stem).replaceAll("{n}", String(n));
-      files.push({ path: `${options.outputDir ?? `${dir}/split`}/${name}${ext}`, parts });
+      files.push({ path: `${options.outputDir ?? `${dir}/split`}/${name}${options.extension ?? ext}`, parts });
     });
   }
   return { ok: true, files };

@@ -31,6 +31,7 @@ export function engineProxy(api: DesktopApi, info: AppInfo): Engine {
     detectorVersion: info.detectorVersion,
     probe: (uri) => api.probe(uri),
     thumbnail: (uri, atMs) => api.thumbnail(uri, atMs),
+    encoders: () => api.encoders(),
     continuity: (a, b) => api.continuity(a, b),
     scan: (uri, o) =>
       work(uri, o.signal, (p) => p.kind === "scan" && o.onProgress?.(p.progress), (id) =>
@@ -38,7 +39,7 @@ export function engineProxy(api: DesktopApi, info: AppInfo): Engine {
       ),
     save: (file, o, signal) =>
       work(file.path, signal, (p) => p.kind === "save" && o.onProgress?.({ file, doneMs: p.doneMs, totalMs: p.totalMs }), (id) =>
-        api.save(id, file, o.overwrite),
+        api.save(id, file, { overwrite: o.overwrite, ...(o.encode ? { encode: o.encode } : {}) }),
       ),
   };
 }

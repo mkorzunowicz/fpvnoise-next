@@ -1,22 +1,10 @@
-import { planOutput, type LibraryEntry, type OutputFile } from "@fpvnoise/core";
-import type { LibrarySnapshot, VideoView } from "@fpvnoise/library-store";
+import type { OutputFile } from "@fpvnoise/core";
+import type { VideoView } from "@fpvnoise/library-store";
 import { clock } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { WorkPanel } from "./WorkPanel.js";
 
 const fileName = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
-
-/** The library as output planning sees it. */
-export function entriesOf(library: LibrarySnapshot): LibraryEntry[] {
-  return library.videos.map((v) => ({
-    path: v.path,
-    sizeBytes: v.sizeBytes,
-    modifiedAt: "",
-    ...(v.media ? { media: v.media } : {}),
-    ...(v.timeline ? { timeline: v.timeline } : {}),
-    ...(v.next !== undefined ? { next: v.next } : {}),
-  }));
-}
 
 const lengthOf = (f: OutputFile): number => f.parts.reduce((sum, p) => sum + p.endMs - p.startMs, 0);
 
@@ -27,9 +15,7 @@ export function FlightsPanel({ video }: { video: VideoView | null }) {
   const idle = library.work.kind === "idle";
   const index = video ? library.videos.findIndex((v) => v.path === video.path) : -1;
   const successor = library.videos[index + 1];
-  const plan = video?.timeline
-    ? planOutput(entriesOf(library), { only: [video.path], ...(library.settings.outputDir ? { outputDir: library.settings.outputDir } : {}) })
-    : null;
+  const plan = video?.timeline ? store.plan([video.path]) : null;
 
   return (
     <aside className="side">
