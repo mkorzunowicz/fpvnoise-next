@@ -56,7 +56,7 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
       [
         "-v", "error",
         "-select_streams", "v:0",
-        "-show_entries", "stream=codec_name,width,height,avg_frame_rate,r_frame_rate:format=duration,format_name,start_time",
+        "-show_entries", "stream=codec_name,width,height,avg_frame_rate,r_frame_rate:format=duration,format_name,start_time:format_tags=creation_time",
         "-of", "json",
         uri,
       ],
@@ -82,6 +82,7 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         fps,
         codec: String(stream["codec_name"] ?? "unknown"),
         container: String(format["format_name"] ?? "unknown"),
+        ...recordedAt(asRecord(format["tags"])["creation_time"]),
       },
       startMs: Math.round((Number(format["start_time"]) || 0) * 1000),
     };
@@ -186,4 +187,14 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
         .filter((ms) => ms >= fromMs && ms <= toMs);
     },
   };
+}
+
+/** No FPV DVR recorded before this; earlier dates come from a clock that was never set (1970, 1904). */
+const EARLIEST_RECORDING_MS = Date.UTC(1995, 0, 1);
+
+/** LNK-06: the container's creation time, when it is a real date. */
+function recordedAt(value: unknown): { recordedAt?: string } {
+  if (typeof value !== "string") return {};
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && ms >= EARLIEST_RECORDING_MS ? { recordedAt: new Date(ms).toISOString() } : {};
 }

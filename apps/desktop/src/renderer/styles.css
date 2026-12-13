@@ -24,6 +24,7 @@ button.link { border-color: var(--kept); color: var(--kept); background: transpa
 .small { font-size: 11.5px; }
 .ok { color: var(--kept); }
 .err { color: var(--cut); }
+.warn { color: var(--warn); }
 .spacer { flex: 1; }
 
 .app { height: 100%; display: flex; flex-direction: column; }
@@ -138,3 +139,12 @@ button.bare:hover:not(:disabled) { color: var(--ink); background: var(--panel2);
 .settings .hint { margin: 0; font-size: 11.5px; color: var(--muted); }
 .settings .hint.err { color: var(--cut); }
 .settings .segmented button { padding: 3px 9px; }
+.seg.found { opacity: 0.7; }
+/* TL-07: link tabs beside the track (option A of .agent/reports/link-marker-mockup.html) */
+.lane { position: relative; }
+.lane.linked { padding: 0 124px; }
+.linktab { position: absolute; top: 14px; height: 36px; max-width: 118px; padding: 0 6px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--panel); border: 1px solid var(--kept); color: var(--kept); }
+.linktab.in { left: 0; }
+.linktab.out { right: 0; }
+.linktab.check { border-style: dashed; border-color: var(--warn); color: var(--warn); }
+.joint.check { color: var(--warn); }

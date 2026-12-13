@@ -49,6 +49,20 @@ describe("FFmpeg frame source", () => {
     expect(truth).toHaveLength(FRAMES);
   });
 
+  it("LNK-06: reads when the recording started from the container, when it says", async () => {
+    const stamped = path.join(dir, "stamped.mp4");
+    const made = spawnSync(tools.ffmpeg, ["-v", "error", "-y", "-i", fixture, "-c", "copy", "-metadata", "creation_time=2020-06-30T20:18:10.000000Z", stamped]);
+    if (made.status !== 0) throw new Error(`could not make ${stamped}: ${made.stderr}`);
+
+    expect((await createFrameSource(tools).probe(stamped)).recordedAt).toBe("2020-06-30T20:18:10.000Z");
+    expect((await createFrameSource(tools).probe(fixture)).recordedAt).toBeUndefined();
+
+    // a DVR whose clock was never set writes the epoch: no evidence of when it recorded
+    const unset = path.join(dir, "unset.mp4");
+    spawnSync(tools.ffmpeg, ["-v", "error", "-y", "-i", fixture, "-c", "copy", "-metadata", "creation_time=1970-01-01T00:00:05.000000Z", unset]);
+    expect((await createFrameSource(tools).probe(unset)).recordedAt).toBeUndefined();
+  });
+
   it("DET-02: returns the exact frame at a time, with its real time", async () => {
     const [frame] = await createFrameSource(tools).frames(fixture, { timeMs: 400, height: H, count: 1 });
 

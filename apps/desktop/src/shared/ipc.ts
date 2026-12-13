@@ -3,7 +3,7 @@
  * names and payload types, imported by both sides. The preload script exposes `DesktopApi` as
  * `window.fpvnoise`; nothing else crosses.
  */
-import type { EncodeOptions, EngineScanResult, MediaInfo, OutputFile, PostProcessSettings, RgbFrame, SaveResult, ScanProgress, VideoCodec } from "@fpvnoise/core";
+import type { EncodeOptions, EngineScanResult, MediaInfo, OutputFile, PostProcessSettings, RawSegment, RgbFrame, SaveResult, ScanProgress, VideoCodec } from "@fpvnoise/core";
 
 export const CHANNELS = {
   info: "app:info",
@@ -44,6 +44,7 @@ export interface ScanRequest {
 
 export type WorkProgress =
   | { kind: "scan"; progress: ScanProgress }
+  | { kind: "segment"; segment: RawSegment }
   | { kind: "save"; doneMs: number; totalMs: number }
   | { kind: "preview"; doneMs: number; durationMs: number };
 

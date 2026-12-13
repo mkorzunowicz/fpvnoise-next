@@ -56,7 +56,7 @@ For short flights it means loss.
 
 - **DET-07** `done` A scan MUST be cancellable at any point. A cancelled scan leaves the previous timeline
   unchanged (v1 cleared it).
-- **DET-08** `partial: the core reports segments as found; the app draws them when the scan ends` A scan MUST report progress as `{ phase: "coarse" | "refine", doneMs, durationMs }`
+- **DET-08** `done` A scan MUST report progress as `{ phase: "coarse" | "refine", doneMs, durationMs }`
   and each segment as soon as both of its ends are known, so the UI can draw segments live.
 - **DET-09** `done` Batch scanning processes library entries in library order (LIB-06). It skips entries
   that are already scanned with the current `detectorVersion`, unless the user asks to redo them,

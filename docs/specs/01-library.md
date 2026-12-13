@@ -49,7 +49,8 @@ detected timeline), *missing* (the file is gone), *error*.
       "path": "D:/dvr/ORQA0722.MP4",
       "sizeBytes": 123456789,
       "modifiedAt": "2023-03-19T10:12:00Z",
-      "media": { "durationMs": 300040, "width": 720, "height": 480, "fps": 29.97, "codec": "h264", "container": "mp4" },
+      "media": { "durationMs": 300040, "width": 720, "height": 480, "fps": 29.97, "codec": "h264", "container": "mp4",
+                 "recordedAt": "2023-03-19T10:07:00.000Z" }, // when the container says (LNK-06)
       "timeline": {
         "segments": [ { "startMs": 0, "endMs": 182300, "origin": "detected" } ],
         "scan": { "detectorVersion": "1.0.0", "stepMs": 5000, "finishedAt": "2026-12-09T10:00:00Z" },
@@ -57,7 +58,9 @@ detected timeline), *missing* (the file is gone), *error*.
         // optional: kept ranges before post-processing, so new settings apply without a scan (DET-04)
         "raw": [ { "startMs": 400, "endMs": 182300 } ]
       },
-      "next": "D:/dvr/ORQA0723.MP4"
+      "next": "D:/dvr/ORQA0723.MP4",
+      // optional: an automatic join to check, and why (LNK-06)
+      "checkNext": { "kind": "datesOnly", "similarity": 0.62 }
     }
   ]
 }
@@ -79,8 +82,6 @@ A segment where a flight starts MAY carry `"skip": true`: the user left that fli
 
 ## Import from v1
 
-- **LIB-17** `todo` The desktop app SHOULD import a v1 playlist (`%APPDATA%\Unosquare FFME-Play\ffme.m3u8`).
-  v1 stored each timeline in the `noise-timeline` entry attribute as
-  `durationTicks|start:duration;start:duration;...|endFilePath`, where 1 tick = 100 ns.
-  `endFilePath` becomes `next`. Low priority: no v1 playlist was found on the main development
-  machine.
+- **LIB-17** `dropped: v1 had few users, decided 2026-12-13` The desktop app would have imported a v1 playlist
+  (`%APPDATA%\Unosquare FFME-Play\ffme.m3u8`), whose `noise-timeline` attribute held
+  `durationTicks|start:duration;...|endFilePath` (1 tick = 100 ns), `endFilePath` becoming `next`.

@@ -39,7 +39,9 @@ These are core functions. The UI only maps gestures to them.
 
 ## Display
 
-- **TL-07** `partial: no link marker on the timeline` The timeline shows kept segments, noise as the gaps between them, the playhead, and
-  a marker when the video links to the next one (and from the previous one).
+- **TL-07** `done` The timeline shows kept segments, noise as the gaps between them, the playhead, and
+  a marker when the video links to the next one (and from the previous one): a tab beside each end of
+  the track naming that video, which opens it. A join to check (LNK-06) has a dashed amber tab with
+  "?". Previous and next buttons beside the timeline step through the library.
 - **TL-08** `done` It SHOULD show `pNoise` from the scan as a thin heat strip under the segments, so the
   user can see where detection was unsure.

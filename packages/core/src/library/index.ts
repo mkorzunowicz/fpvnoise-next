@@ -2,7 +2,7 @@
  * Library rules that every app shares: which files are videos, how paths are compared, the order
  * videos are listed and processed in, and reading the saved library (docs/specs/01-library.md).
  */
-import type { LibraryEntry, LibraryFile } from "../model.js";
+import type { JoinCheck, LibraryEntry, LibraryFile } from "../model.js";
 
 /** LIB-03. */
 export const VIDEO_EXTENSIONS: readonly string[] = [".mp4", ".mov", ".avi", ".ts", ".mkv"];
@@ -66,6 +66,9 @@ function parseEntry(value: unknown, i: number): LibraryEntry {
   if (typeof o["sizeBytes"] !== "number") throw invalid(`${at}.sizeBytes`, "must be a number");
   if (typeof o["modifiedAt"] !== "string") throw invalid(`${at}.modifiedAt`, "must be a string");
   if (o["next"] !== undefined && typeof o["next"] !== "string") throw invalid(`${at}.next`, "must be a string");
+  if (o["checkNext"] !== undefined && (!isJoinCheck(o["checkNext"]) || o["next"] === undefined)) {
+    throw invalid(`${at}.checkNext`, "must be a recordedApart or datesOnly reason, with next");
+  }
   const timeline = o["timeline"];
   if (timeline !== undefined) {
     const t = timeline as Record<string, unknown> | null;
@@ -102,4 +105,11 @@ export function parseLibraryFile(json: unknown): LibraryFile {
   if (o["version"] !== 1) throw invalid("version", `is version ${String(o["version"])}; this app reads version 1`);
   if (!Array.isArray(o["entries"])) throw invalid("entries", "must be an array");
   return { format: "fpvnoise-library", version: 1, entries: o["entries"].map(parseEntry) };
+}
+
+/** LNK-06: a saved reason to check a join. */
+function isJoinCheck(value: unknown): value is JoinCheck {
+  const c = value as Record<string, unknown> | null;
+  if (typeof c !== "object" || c === null) return false;
+  return (c["kind"] === "recordedApart" && typeof c["gapMs"] === "number") || (c["kind"] === "datesOnly" && typeof c["similarity"] === "number");
 }

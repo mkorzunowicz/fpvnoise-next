@@ -1,6 +1,6 @@
 import { bitrateMbps, filterVideos, formatBytes, HIGH_BITRATE_MBPS, type VideoView } from "@fpvnoise/library-store";
 import { useEffect, useRef, useState } from "react";
-import { clock } from "../format.js";
+import { clock, fileName, joinCheckText } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 import { Thumb } from "./Thumb.js";
 
@@ -15,7 +15,6 @@ const STATE: Record<VideoView["state"], [string, string]> = {
 
 const CODECS: Record<string, string> = { h264: "H.264", hevc: "HEVC", mjpeg: "MJPEG", mpeg4: "MPEG-4", vp9: "VP9", av1: "AV1" };
 const codecName = (c: string): string => CODECS[c] ?? c.toUpperCase();
-const nameOf = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 
 /** Option A: every video in a column beside the player, with what the Batch view used to show (LIB-01, LIB-07…LIB-10). */
 export function LibraryPanel() {
@@ -151,7 +150,7 @@ export function LibraryPanel() {
                   ✕
                 </button>
               </div>
-              {v.next !== undefined ? <div className="joint">↳ continues in {nameOf(v.next)}</div> : null}
+              {v.next !== undefined ? <div className={`joint${v.checkNext ? " check" : ""}`} title={v.checkNext ? `Check this join: ${joinCheckText(v.checkNext)}` : undefined}>↳ continues in {fileName(v.next)}{v.checkNext ? " · check" : ""}</div> : null}
             </div>
           );
         })}

@@ -7,7 +7,8 @@
 import {
   DEFAULT_NAME_PATTERN,
   DEFAULT_POST_PROCESS,
-  LINK_SIMILARITY,
+  decideJoin,
+  type JoinCheck,
   naturalCompare,
   parseLibraryFile,
   planOutput,
@@ -26,6 +27,7 @@ import {
   type OutputPlan,
   type PostProcessSettings,
   type SaveResult,
+  type RawSegment,
   type ScanVerdict,
   type Timeline,
   type VideoCodec,
@@ -68,6 +70,8 @@ export interface Settings {
   overwrite: boolean;
   /** OUT-15: re-encode instead of stream copy; kept while off, so turning it on again restores the choice. */
   encode: EncodeSetting;
+  /** APP-08, DET-11: videos scanned at once; left out, the platform default. 0 in updateSettings goes back to it. */
+  scanConcurrency?: number;
 }
 
 /** OUT-15. `maxHeight: null` keeps the source's height. */
@@ -95,7 +99,11 @@ export interface VideoView {
   media?: MediaInfo;
   timeline?: Timeline;
   next?: string;
+  /** LNK-06: why the automatic join to `next` should be checked. */
+  checkNext?: JoinCheck;
   error?: string;
+  /** DET-08: kept ranges found so far, while scanning. */
+  found?: readonly RawSegment[];
   /** 0-1 while scanning. */
   progress?: number;
   /** The last scan's verdicts, for the confidence strip (TL-08). Not saved. */
@@ -133,6 +141,8 @@ export interface LibrarySnapshot {
   canRedo: boolean;
   /** How many videos `scan("all")` would scan (LIB-14): 0 means it has nothing to do. */
   toScan: number;
+  /** APP-08: videos scanned at once, and what the platform would pick (DET-11). */
+  scanConcurrency: { value: number; platformDefault: number };
   lastSave?: SaveReport;
   /** The last failure to save the library itself. */
   persistError?: string;
@@ -148,6 +158,8 @@ export interface LibraryStore {
   /** Never touches the files (LIB-10). */
   remove(paths: readonly string[]): void;
   select(path: string | null): void;
+  /** LNK-06: the user checked an automatic join and keeps it. */
+  keepLink(path: string): void;
   /** "all" skips videos scanned by this detector and videos the user edited (LIB-14). Rejects while work runs. */
   scan(target: readonly string[] | "all"): Promise<void>;
   /** Stops the running scan or save; finished results stay (APP-05, DET-07, OUT-12). */
@@ -173,6 +185,7 @@ interface Item {
   changedOnDisk: boolean;
   scanning: boolean;
   progress?: number;
+  found?: RawSegment[];
   verdicts?: readonly ScanVerdict[];
   undo: Timeline[];
   redo: Timeline[];
@@ -229,6 +242,7 @@ function parseSettings(value: unknown): Settings {
     overwrite: o["overwrite"] === true,
     encode: parseEncode(o["encode"]),
     ...(typeof o["outputDir"] === "string" && o["outputDir"] ? { outputDir: o["outputDir"] } : {}),
+    ...(typeof o["scanConcurrency"] === "number" && o["scanConcurrency"] >= 1 ? { scanConcurrency: Math.floor(o["scanConcurrency"]) } : {}),
   };
 }
 
@@ -241,6 +255,7 @@ function encodeOptions(e: EncodeSetting): { encode?: EncodeOptions } {
 export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
   const { engine, persist, files } = deps;
   const same = (a: string, b: string): boolean => samePath(a, b, { caseInsensitive: deps.caseInsensitivePaths });
+  const platformConcurrency = Number.isFinite(deps.scanConcurrency) ? Math.max(1, Math.floor(deps.scanConcurrency as number)) : 1;
 
   let items: Item[] = [];
   let selected: string | null = null;
@@ -276,8 +291,10 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       ...(e.media ? { media: e.media } : {}),
       ...(e.timeline ? { timeline: e.timeline } : {}),
       ...(e.next !== undefined ? { next: e.next } : {}),
+      ...(e.checkNext !== undefined ? { checkNext: e.checkNext } : {}),
       ...(e.error !== undefined ? { error: e.error } : {}),
       ...(i.progress !== undefined ? { progress: i.progress } : {}),
+      ...(i.found !== undefined ? { found: [...i.found] } : {}),
       ...(i.verdicts ? { verdicts: i.verdicts } : {}),
       rescanOffered: Boolean(e.timeline) && (outdated || i.changedOnDisk),
     };
@@ -381,9 +398,13 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       const a = find(from);
       const b = find(to);
       // re-checked: the library may have changed while the frames were read
-      if (similarity < LINK_SIMILARITY || !a || !b || a.entry.next !== undefined) continue;
+      if (!a || !b || a.entry.next !== undefined) continue;
       if (items.some((i) => i.entry.next !== undefined && same(i.entry.next, to))) continue;
+      // LNK-04, LNK-06: the frames at the seam and the recording times decide
+      const decision = decideJoin(similarity, a.entry, b.entry);
+      if (decision.kind === "none") continue;
       a.entry.next = b.entry.path;
+      if (decision.kind === "check") a.entry.checkNext = decision.reason;
     }
   };
 
@@ -400,6 +421,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
           canUndo: (s?.undo.length ?? 0) > 0,
           canRedo: (s?.redo.length ?? 0) > 0,
           toScan: items.filter(wantsScan).length,
+          scanConcurrency: { value: settings.scanConcurrency ?? platformConcurrency, platformDefault: platformConcurrency },
           ...(lastSave ? { lastSave } : {}),
           ...(persistError !== undefined ? { persistError } : {}),
         };
@@ -435,7 +457,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
 
     remove(paths) {
       items = items.filter((i) => !paths.some((p) => same(p, i.entry.path)));
-      for (const i of items) if (i.entry.next !== undefined && !find(i.entry.next)) delete i.entry.next;
+      for (const i of items) if (i.entry.next !== undefined && !find(i.entry.next)) unlink(i.entry);
       if (selected !== null && !find(selected)) selected = null;
       changed({ persist: true });
     },
@@ -471,6 +493,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
         showWork();
         item.scanning = true;
         item.progress = 0;
+        item.found = [];
         changed();
         try {
           const result = await engine.scan(path, {
@@ -479,6 +502,10 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
             signal: source.signal,
             onProgress: (p) => {
               item.progress = p.durationMs > 0 ? p.doneMs / p.durationMs : 0;
+              changed();
+            },
+            onSegment: (s) => {
+              item.found?.push(s);
               changed();
             },
           });
@@ -496,6 +523,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
         } finally {
           item.scanning = false;
           delete item.progress;
+          delete item.found;
           active.splice(active.indexOf(path), 1);
           finished += 1;
           showWork();
@@ -506,7 +534,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       const lane = async (): Promise<void> => {
         for (let path = queue[next++]; path !== undefined && !source.signal.aborted; path = queue[next++]) await scanOne(path);
       };
-      const asked = deps.scanConcurrency ?? 1;
+      const asked = settings.scanConcurrency ?? platformConcurrency;
       const lanes = Math.min(Number.isFinite(asked) ? Math.max(1, Math.floor(asked)) : 1, queue.length);
       try {
         // settle every lane before going idle: one that fails must not leave others running unseen
@@ -557,15 +585,23 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       const item = find(path);
       if (!item) throw new Error(`${path} is not in the library`);
       if (next === null) {
-        delete item.entry.next;
+        unlink(item.entry);
       } else {
         const target = find(next);
         if (!target) throw new Error(`${next} is not in the library`);
         if (target === item) throw new Error(`${path} cannot link to itself (LNK-09)`);
         // LNK-07: a video continues from at most one other
-        for (const other of items) if (other !== item && other.entry.next !== undefined && same(other.entry.next, next)) delete other.entry.next;
+        for (const other of items) if (other !== item && other.entry.next !== undefined && same(other.entry.next, next)) unlink(other.entry);
+        unlink(item.entry); // LNK-09: a link made by hand is the user's call, never a join to check
         item.entry.next = target.entry.path;
       }
+      changed({ persist: true });
+    },
+
+    keepLink(path) {
+      const item = find(path);
+      if (!item?.entry.next) throw new Error(`${path} has no link to keep`);
+      delete item.entry.checkNext;
       changed({ persist: true });
     },
 
@@ -631,6 +667,10 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
         const { outputDir: _, ...rest } = settings;
         settings = rest; // OUT-03: back to split/ next to each video
       }
+      if (settings.scanConcurrency === undefined || !(settings.scanConcurrency >= 1)) {
+        const { scanConcurrency: _, ...rest } = settings;
+        settings = rest; // APP-08: back to the platform default
+      }
       // DET-04: re-apply post-processing to every scanned video the user has not edited
       if (change.postProcess) {
         for (const i of items) {
@@ -641,4 +681,10 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       changed({ persist: true });
     },
   };
+}
+
+/** A link and its LNK-06 mark go together. */
+function unlink(entry: LibraryEntry): void {
+  delete entry.next;
+  delete entry.checkNext;
 }

@@ -12,12 +12,12 @@ import {
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, openLibraryStore, scanConcurrencyFor, type LibraryStore, type StoreDeps } from "./index.js";
 
-const media = (durationMs: number): MediaInfo => ({
-  durationMs, frameDurationMs: 40, width: 1280, height: 960, fps: 25, codec: "h264", container: "mp4",
+const media = (durationMs: number, recordedAt?: string): MediaInfo => ({
+  durationMs, frameDurationMs: 40, width: 1280, height: 960, fps: 25, codec: "h264", container: "mp4", ...(recordedAt ? { recordedAt } : {}),
 });
 
 /** Kept ranges per video; the fake engine turns them into a detected timeline. */
-type Script = Record<string, { durationMs: number; kept?: [number, number][]; probeError?: string; scanError?: string }>;
+type Script = Record<string, { durationMs: number; recordedAt?: string; kept?: [number, number][]; probeError?: string; scanError?: string }>;
 
 interface FakeEngine extends Engine {
   scanned: string[];
@@ -59,7 +59,7 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
     async probe(uri) {
       const v = script[uri];
       if (!v || v.probeError) throw new Error(`probe failed for ${uri}: ${v?.probeError ?? "no such file"}`);
-      return media(v.durationMs);
+      return media(v.durationMs, v.recordedAt);
     },
     async scan(uri, o: EngineScanOptions) {
       const v = script[uri] as Script[string];
@@ -67,6 +67,8 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
       engine.maxRunning = Math.max(engine.maxRunning, engine.running);
       try {
         o.onProgress?.({ phase: "coarse", doneMs: v.durationMs / 2, durationMs: v.durationMs });
+        const [first] = v.kept ?? [[0, v.durationMs]];
+        if (first) o.onSegment?.({ startMs: first[0], endMs: first[1] });
         if (gate) await gate;
       } finally {
         engine.running -= 1;
@@ -82,7 +84,7 @@ function fakeEngine(script: Script, version = "s1+s2"): FakeEngine {
         raw: (v.kept ?? [[0, v.durationMs]]).map(([startMs, endMs]) => ({ startMs, endMs })),
       };
       o.onProgress?.({ phase: "refine", doneMs: v.durationMs, durationMs: v.durationMs });
-      return { media: media(v.durationMs), timeline, raw: [], verdicts: [{ timeMs: 0, label: "clean", pNoise: 0.01 }] };
+      return { media: media(v.durationMs, v.recordedAt), timeline, raw: [], verdicts: [{ timeMs: 0, label: "clean", pNoise: 0.01 }] };
     },
     async save(file, o) {
       engine.overwrites.push(o.overwrite);
@@ -149,12 +151,14 @@ describe("library store (ADR 0006)", () => {
     const mid = store.getSnapshot();
     expect(mid.work).toMatchObject({ kind: "scanning", current: "D:/dvr/ORQA0009.MP4", done: 0, total: 2 });
     expect(mid.videos[0]).toMatchObject({ state: "scanning", progress: 0.5 });
+    expect(mid.videos[0]?.found).toEqual([{ startMs: 18_040, endMs: expect.any(Number) }]);
 
     release();
     await done;
     const after = store.getSnapshot();
     expect(after.work).toEqual({ kind: "idle" });
     expect(after.videos[0]).toMatchObject({ state: "scanned", timeline: { segments: [{ startMs: 18_040 }, { startMs: 236_480 }] } });
+    expect(after.videos[0]?.found).toBeUndefined();
     expect(after.videos[0]?.verdicts).toHaveLength(1);
     expect(engine.scanned).toEqual(["D:/dvr/ORQA0009.MP4", "D:/dvr/ORQA0010.MP4"]);
   });
@@ -220,6 +224,24 @@ describe("library store (ADR 0006)", () => {
     expect(runningWhenSettled).toBe(0);
     await expect(done).rejects.toThrow(/listener broke/);
     expect(store.getSnapshot().work).toEqual({ kind: "idle" });
+  });
+
+  it("APP-08: the concurrency setting overrides the platform default, is saved, and clearing it goes back", async () => {
+    const three: Script = Object.fromEntries(["A", "B", "C"].map((n) => [`D:/dvr/${n}.MP4`, { durationMs: 60_000 }]));
+    const engine = fakeEngine(three);
+    const d = deps(engine);
+    const store = await openLibraryStore({ ...d, scanConcurrency: 3 });
+    await store.addVideos(Object.keys(three));
+    expect(store.getSnapshot().scanConcurrency).toEqual({ value: 3, platformDefault: 3 });
+
+    store.updateSettings({ scanConcurrency: 1 });
+    await store.scan("all");
+    expect(engine.maxRunning).toBe(1);
+    expect(store.getSnapshot().scanConcurrency).toEqual({ value: 1, platformDefault: 3 });
+    expect(JSON.stringify(d.writes.at(-1))).toContain('"scanConcurrency":1');
+
+    store.updateSettings({ scanConcurrency: 0 });
+    expect(store.getSnapshot().scanConcurrency).toEqual({ value: 3, platformDefault: 3 });
   });
 
   it("DET-11: desktop default is min(4, cpuCount / 2), at least one", () => {
@@ -420,6 +442,52 @@ describe("auto-linking (05-linking)", () => {
     await store.addVideos([NINE, TEN]);
     await store.scan("all");
     expect(nextOf(store, NINE)).toBeUndefined();
+  });
+
+  it("LNK-06: frames that match but recordings an hour apart are linked as a join to check, until the user keeps it", async () => {
+    const apart: Script = {
+      [NINE]: { ...SPLIT[NINE], recordedAt: "2020-06-30T20:18:10.000Z" } as Script[string],
+      [TEN]: { ...SPLIT[TEN], recordedAt: "2020-06-30T21:23:11.000Z" } as Script[string],
+    };
+    const engine = fakeEngine(apart);
+    const d = deps(engine);
+    const store = await openLibraryStore(d);
+    await store.addVideos([NINE, TEN]);
+
+    await store.scan("all");
+    const nine = (): ReturnType<LibraryStore["getSnapshot"]>["videos"][number] | undefined => store.getSnapshot().videos.find((v) => v.path === NINE);
+    expect(nine()).toMatchObject({ next: TEN, checkNext: { kind: "recordedApart", gapMs: 3_601_000 } });
+    expect(JSON.stringify(d.writes.at(-1))).toContain('"checkNext"');
+
+    expect(() => store.link(NINE, NINE)).toThrow(/itself/);
+    store.select(NINE); // a new snapshot, to see the entry as it now is
+    expect(nine()?.checkNext).toBeDefined(); // a refused link changes nothing
+
+    store.keepLink(NINE);
+    expect(nine()?.next).toBe(TEN);
+    expect(nine()?.checkNext).toBeUndefined();
+  });
+
+  it("LNK-06: close frames from recordings that follow on are joined; with nothing to go on, they are not", async () => {
+    const following: Script = {
+      [NINE]: { ...SPLIT[NINE], recordedAt: "2020-06-30T20:18:10.000Z" } as Script[string],
+      [TEN]: { ...SPLIT[TEN], recordedAt: "2020-06-30T20:23:11.000Z" } as Script[string],
+    };
+    for (const [script, linked] of [[following, TEN], [SPLIT, undefined]] as const) {
+      const engine = fakeEngine(script);
+      engine.similarity[`${NINE}>${TEN}`] = 0.62;
+      const store = await openLibraryStore(deps(engine));
+      await store.addVideos([NINE, TEN]);
+      await store.scan("all");
+      expect(nextOf(store, NINE)).toBe(linked);
+    }
+  });
+
+  it("LNK-09: linking by hand is never a join to check", async () => {
+    const store = await openLibraryStore(deps(fakeEngine(SPLIT)));
+    await store.addVideos([NINE, TEN]);
+    store.link(NINE, TEN);
+    expect(store.getSnapshot().videos[0]?.checkNext).toBeUndefined();
   });
 
   it("LNK-10: auto-linking can be turned off, and the setting persists", async () => {

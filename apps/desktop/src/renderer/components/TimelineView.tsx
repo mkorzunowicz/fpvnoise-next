@@ -1,8 +1,9 @@
-import { moveEnd, moveStart, type Timeline } from "@fpvnoise/core";
+import { moveEnd, moveStart, type JoinCheck, type Timeline } from "@fpvnoise/core";
 import { hitTest, msToPx, pxToMs, type VideoView } from "@fpvnoise/library-store";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { clock } from "../format.js";
+import { clock, fileName, joinCheckText } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
+import { VideoStepper } from "./VideoStepper.js";
 
 type Drag = { kind: "start" | "end"; index: number; ms: number };
 
@@ -26,7 +27,18 @@ export function TimelineView(props: {
           .map((part) => video.timeline?.segments.findIndex((seg) => seg.startMs === part.startMs) ?? -1)
       : [],
   );
-  const idle = useLibrary().work.kind === "idle";
+  const library = useLibrary();
+  const idle = library.work.kind === "idle";
+  // TL-07: the videos this one's flights come from and go on into
+  const from = library.videos.find((v) => v.next === video.path);
+  const into = video.next;
+  // a join to check is marked on both ends: the tab out of A and the tab into B
+  const tabs = (
+    <>
+      {from ? <LinkTab path={from.path} side="in" check={from.checkNext} /> : null}
+      {into ? <LinkTab path={into} side="out" check={video.checkNext} /> : null}
+    </>
+  );
   const track = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLCanvasElement>(null);
   const [widthPx, setWidthPx] = useState(0);
@@ -93,15 +105,23 @@ export function TimelineView(props: {
     return true;
   };
 
-  if (!video.timeline) {
+  // DET-08: while a scan runs, the ranges found so far stand in for the timeline it will replace
+  if (!video.timeline || video.found) {
     return (
       <div className="tl">
         <div className="tlhead">
           <span>{video.state === "scanning" ? `Scanning… ${Math.round((video.progress ?? 0) * 100)}%` : "Not scanned yet"}</span>
+          <span className="row"><VideoStepper labelled /></span>
           {video.state !== "scanning" ? <button type="button" onClick={() => void store.scan([video.path])}>Scan this video</button> : null}
         </div>
-        <div className="track empty-track" ref={trackRef} onPointerDown={scrubStart} onPointerMove={scrubMove} onPointerUp={scrubEnd} onPointerCancel={scrubEnd}>
-          <div className="ph" style={{ left: msToPx(nowMs, scale) }} />
+        <div className={`lane${from || into ? " linked" : ""}`}>
+          <div className="track empty-track" ref={trackRef} onPointerDown={scrubStart} onPointerMove={scrubMove} onPointerUp={scrubEnd} onPointerCancel={scrubEnd}>
+            {(video.found ?? []).map((s) => (
+              <div key={s.startMs} className="seg found" style={{ left: msToPx(s.startMs, scale), width: Math.max(2, msToPx(s.endMs - s.startMs, scale)) }} />
+            ))}
+            <div className="ph" style={{ left: msToPx(nowMs, scale) }} />
+          </div>
+          {tabs}
         </div>
       </div>
     );
@@ -146,6 +166,7 @@ export function TimelineView(props: {
           {shown.edited ? " · edited" : ""}
         </span>
         <span className="muted">drag edges · [ ] set start / end · Ctrl+Z undo</span>
+        <span className="row"><VideoStepper labelled /></span>
         <button
           type="button"
           disabled={!idle}
@@ -159,24 +180,46 @@ export function TimelineView(props: {
           {video.state === "scanning" ? `Scanning… ${Math.round((video.progress ?? 0) * 100)}%` : "Rescan"}
         </button>
       </div>
-      <canvas className="conf" ref={strip} style={{ width: "100%", height: 10 }} />
-      <div className="track" ref={trackRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => {
-        scrubEnd();
-        setDrag(null);
-      }}>
-        {shown.segments.map((s, i) => (
-          <div key={i} className={`seg${leftOut.has(i) ? " skipped" : ""}`} title={leftOut.has(i) ? "Left out of saving" : undefined} style={{ left: msToPx(s.startMs, scale), width: Math.max(2, msToPx(s.endMs - s.startMs, scale)) }}>
-            {msToPx(s.endMs - s.startMs, scale) > 90 ? clock(s.endMs - s.startMs, false) : ""}
-          </div>
-        ))}
-        <div className="ph" style={{ left: msToPx(nowMs, scale) }} />
-        {drag ? <div className="dragtip mono" style={{ left: msToPx(drag.ms, scale) }}>{clock(drag.ms)}</div> : null}
-      </div>
-      <div className="ticks">
-        {[0, 0.2, 0.4, 0.6, 0.8, 1].map((f) => (
-          <span key={f}>{clock(durationMs * f, false)}</span>
-        ))}
+      <div className={`lane${from || into ? " linked" : ""}`}>
+        <canvas className="conf" ref={strip} style={{ width: "100%", height: 10 }} />
+        <div className="track" ref={trackRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => {
+          scrubEnd();
+          setDrag(null);
+        }}>
+          {shown.segments.map((s, i) => (
+            <div key={i} className={`seg${leftOut.has(i) ? " skipped" : ""}`} title={leftOut.has(i) ? "Left out of saving" : undefined} style={{ left: msToPx(s.startMs, scale), width: Math.max(2, msToPx(s.endMs - s.startMs, scale)) }}>
+              {msToPx(s.endMs - s.startMs, scale) > 90 ? clock(s.endMs - s.startMs, false) : ""}
+            </div>
+          ))}
+          <div className="ph" style={{ left: msToPx(nowMs, scale) }} />
+          {drag ? <div className="dragtip mono" style={{ left: msToPx(drag.ms, scale) }}>{clock(drag.ms)}</div> : null}
+        </div>
+        {tabs}
+        <div className="ticks">
+          {[0, 0.2, 0.4, 0.6, 0.8, 1].map((f) => (
+            <span key={f}>{clock(durationMs * f, false)}</span>
+          ))}
+        </div>
       </div>
     </div>
+  );
+}
+
+/** TL-07: a tab beside the track naming the video the flight comes from or goes on into; it opens that video. */
+function LinkTab(props: { path: string; side: "in" | "out"; check?: JoinCheck | undefined }) {
+  const store = useStore();
+  const name = fileName(props.path);
+  const check = props.check ? `: check this join (${joinCheckText(props.check)})` : "";
+  const title = props.side === "in" ? `Continues from ${name}${check}` : `Continues in ${name}${check}`;
+  return (
+    <button
+      type="button"
+      className={`linktab ${props.side}${props.check ? " check" : ""}`}
+      title={title}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => store.select(props.path)}
+    >
+      {props.side === "in" ? `${props.check ? "? " : ""}← ${name}` : `${name} →${props.check ? " ?" : ""}`}
+    </button>
   );
 }
