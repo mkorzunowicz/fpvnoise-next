@@ -38,7 +38,9 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
  */
 async function decode(tools: FfmpegTools, uri: string, inputs: readonly DecodeInput[], height: number, startMs: number, signal?: CancelSignal): Promise<RgbFrame[][]> {
   const args = ["-hide_banner", "-nostdin", "-loglevel", "info", "-copyts"];
-  for (const input of inputs) args.push("-ss", seconds(input.fromMs + startMs), "-i", uri);
+  // an input -ss counts from the container's start already; -copyts keeps the real times, so
+  // showinfo's times are counted from zero and startMs comes off below
+  for (const input of inputs) args.push("-ss", seconds(input.fromMs), "-i", uri);
   const chains = inputs.map(
     (input, i) => `[${i}:v]trim=end_frame=${input.frames},scale=-2:${height}:flags=area,showinfo,setpts=PTS-STARTPTS[v${i}]`,
   );
