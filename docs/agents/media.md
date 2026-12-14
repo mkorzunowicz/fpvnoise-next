@@ -36,6 +36,10 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
 - Never modify, move or delete a source video (OUT-10). Never overwrite an existing output unless
   the user chose overwrite (OUT-05).
 - In concat list files, escape single quotes in paths (`'` becomes `'\''`).
+- The concat demuxer keeps the first file's time base and does not rescale the others: give every
+  MP4 piece one with `-video_track_timescale` (`pieceArgs`). One Runcam wrote PICT0374 at 1/125000
+  and PICT0375 at 1/12500; the join squeezed the second file into the first's last moment, and
+  only the duration check (OUT-09) noticed.
 
 ## Licensing
 - Bundle only an **LGPL** FFmpeg build (ADR 0004): on desktop a separate process; on the web the

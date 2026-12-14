@@ -11,7 +11,7 @@ import path from "node:path";
 import type { CancelSignal, Cutter, EncodeOptions, OutputFile, OutputPart } from "@fpvnoise/core";
 import { createEncoderFinder, videoArgs, videoFilter } from "./encoders.js";
 import { createFrameSource, type FfmpegTools } from "./index.js";
-import { checkDuration, concatArgs, concatList, copyArgs, durationArgs, FfmpegError, KEYFRAME_SEARCH_MS, keyframeStart as pickKeyframe, parseDuration, seconds } from "./recipes.js";
+import { checkDuration, concatArgs, concatList, copyArgs, durationArgs, FfmpegError, KEYFRAME_SEARCH_MS, keyframeStart as pickKeyframe, parseDuration, pieceArgs, seconds } from "./recipes.js";
 import { run } from "./run.js";
 
 const samePath = (a: string, b: string): boolean => {
@@ -24,7 +24,7 @@ export function createCutter(tools: FfmpegTools): Cutter {
   const encoders = createEncoderFinder(tools);
 
   /** OUT-15, OUT-16: frame-accurate from the start (input seek, then decode), AAC audio, MP4; progress in ms of this part. */
-  const encode = async (part: OutputPart, how: EncodeOptions, encoder: string, to: string, onMs: (ms: number) => void, signal?: CancelSignal): Promise<void> => {
+  const encode = async (part: OutputPart, how: EncodeOptions, encoder: string, to: string, piece: boolean, onMs: (ms: number) => void, signal?: CancelSignal): Promise<void> => {
     await run(
       tools.ffmpeg,
       [
@@ -34,7 +34,7 @@ export function createCutter(tools: FfmpegTools): Cutter {
         "-map", "0:v:0", "-map", "0:a?",
         "-vf", videoFilter(how), ...videoArgs(encoder, how),
         "-c:a", "aac", "-b:a", "128k",
-        "-movflags", "+faststart", "-f", "mp4",
+        "-movflags", "+faststart", "-f", "mp4", ...(piece ? pieceArgs(to) : []),
         "-progress", "pipe:1", "-stats_period", "0.25",
         to,
       ],
@@ -52,8 +52,8 @@ export function createCutter(tools: FfmpegTools): Cutter {
     return pickKeyframe(keys, part.startMs);
   };
 
-  const copy = async (part: OutputPart, startMs: number, to: string, signal?: CancelSignal): Promise<void> => {
-    await run(tools.ffmpeg, copyArgs(part.source, startMs, part.endMs, to), part.source, signal);
+  const copy = async (part: OutputPart, startMs: number, to: string, piece: boolean, signal?: CancelSignal): Promise<void> => {
+    await run(tools.ffmpeg, copyArgs(part.source, startMs, part.endMs, to, piece), part.source, signal);
   };
 
   const probeDuration = async (file: string, signal?: CancelSignal): Promise<number> => {
@@ -92,10 +92,11 @@ export function createCutter(tools: FfmpegTools): Cutter {
           reported = ms;
           options.onProgress?.({ file, doneMs: ms, totalMs });
         };
+        const piece = file.parts.length > 1;
         const write = async (part: OutputPart, start: number, to: string): Promise<void> => {
           const lengthMs = part.endMs - part.startMs;
-          if (how && encoder) await encode(part, how, encoder, to, (ms) => report(doneMs + Math.min(ms, lengthMs)), signal);
-          else await copy(part, start, to, signal);
+          if (how && encoder) await encode(part, how, encoder, to, piece, (ms) => report(doneMs + Math.min(ms, lengthMs)), signal);
+          else await copy(part, start, to, piece, signal);
           doneMs += lengthMs;
           report(doneMs);
         };

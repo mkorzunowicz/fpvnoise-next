@@ -72,7 +72,7 @@ export function createBrowserCutter(media: LibavMedia, files: FileRegistry, scra
         const copyPart = async (i: number, into: FileSystemFileHandle): Promise<void> => {
           const part = file.parts[i] as OutputPart;
           const input = sourceNames[i] as string;
-          await runInto(copyArgs(input, starts[i] as number, part.endMs, `out${ext}`), new Map([[input, sources.get(input) as Blob]]), `out${ext}`, into);
+          await runInto(copyArgs(input, starts[i] as number, part.endMs, `out${ext}`, file.parts.length > 1), new Map([[input, sources.get(input) as Blob]]), `out${ext}`, into);
           doneMs += part.endMs - part.startMs;
           options.onProgress?.({ file, doneMs, totalMs });
         };

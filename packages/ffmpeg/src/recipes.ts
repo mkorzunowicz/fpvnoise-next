@@ -128,12 +128,19 @@ export const DURATION_TOLERANCE_MS = 500;
 export const keyframeStart = (keyframes: readonly number[], startMs: number): number => keyframes.filter((k) => k <= startMs).at(-1) ?? 0;
 
 // tools/libav-build/verify.mjs runs a copy of the copy and concat arguments: change both together
-/** FFmpeg arguments for one stream-copied part, from a keyframe at `startMs`. */
-export const copyArgs = (source: string, startMs: number, endMs: number, to: string): string[] => [
+/**
+ * For a piece of a join: the concat demuxer does not rescale a later file's times into the first
+ * one's time base, so MP4 pieces get one video time base (one camera writes 1/125000 and 1/12500).
+ */
+export const pieceArgs = (to: string): string[] => (/\.(mp4|m4v|mov)$/i.test(to) ? ["-video_track_timescale", "90000"] : []);
+
+/** FFmpeg arguments for one stream-copied part, from a keyframe at `startMs`; `piece` when it is joined after. */
+export const copyArgs = (source: string, startMs: number, endMs: number, to: string, piece = false): string[] => [
   "-v", "error", "-nostdin", "-y",
   "-ss", seconds(startMs), "-i", source,
   "-t", seconds(endMs - startMs),
   "-map", "0:v", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero",
+  ...(piece ? pieceArgs(to) : []),
   to,
 ];
 

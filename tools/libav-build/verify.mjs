@@ -24,10 +24,14 @@ const native = (args, cwd) => execFileSync(exe("ffmpeg"), [...common, ...args], 
 // keep them in step when the cutter's arguments change.
 const common = ["-v", "error", "-nostdin", "-y"];
 const seconds = (ms) => (ms / 1000).toFixed(3);
+// a joined MP4 piece also gets one video time base (recipes.ts pieceArgs); the pieces here are AVI
+const pieceArgs = (to) => (/\.(mp4|m4v|mov)$/i.test(to) ? ["-video_track_timescale", "90000"] : []);
 const copyArgs = (source, startMs, endMs, to) => [
   "-ss", seconds(startMs), "-i", source,
   "-t", seconds(endMs - startMs),
-  "-map", "0:v", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero", to,
+  "-map", "0:v", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero",
+  ...(to.startsWith("piece") ? pieceArgs(to) : []),
+  to,
 ];
 const joinArgs = (list, to) => ["-f", "concat", "-safe", "0", "-i", list, "-map", "0", "-c", "copy", to];
 

@@ -18,11 +18,12 @@ let second: string;
 /** 30 fps, luma 20 + 2n, a keyframe every 10 frames: keyframes fall between whole milliseconds (333.33 ms). */
 let thirty: string;
 
-function make(file: string, base: number, frames: number, fps = FPS): void {
+function make(file: string, base: number, frames: number, fps = FPS, extra: string[] = []): void {
   const made = spawnSync(tools.ffmpeg, [
     "-v", "error", "-y",
     "-f", "lavfi", "-i", `nullsrc=s=${W}x${H}:r=${fps}:d=${frames / fps},geq=lum='${base}+N*2':cb=128:cr=128`,
     "-c:v", "mpeg4", "-q:v", "1", "-g", "10", "-sc_threshold", "1000000000",
+    ...extra,
     file,
   ]);
   if (made.status !== 0) throw new Error(`could not make ${file}: ${made.stderr}`);
@@ -51,7 +52,14 @@ beforeAll(() => {
   make(second, 120, 40);
   thirty = path.join(dir, "PICT0320.mp4");
   make(thirty, 20, 60, 30);
+  // as a Runcam's PICT0374 (1/125000) and PICT0375 (1/12500): one camera, two MP4 time bases
+  fine = path.join(dir, "PICT0374.mp4");
+  coarse = path.join(dir, "PICT0375.mp4");
+  make(fine, 20, 50, FPS, ["-video_track_timescale", "125000"]);
+  make(coarse, 120, 40, FPS, ["-video_track_timescale", "12500"]);
 });
+let fine: string;
+let coarse: string;
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -89,6 +97,20 @@ describe("FFmpeg cutter", () => {
     expect(l.filter((v) => v < 120).map((v) => frameOf(v, 20))).toEqual([40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
     expect(l.filter((v) => v >= 120).map((v) => frameOf(v, 120))).toEqual(Array.from({ length: 20 }, (_, i) => i));
     expect(readdirSync(tmpdir()).filter((n) => n.startsWith("fpvnoise-concat-"))).toEqual([]);
+  });
+
+  it("LNK-07: joins videos whose MP4 time bases differ, keeping every frame at its time", async () => {
+    // FFmpeg's concat demuxer does not rescale a second file's times: they came out ten times too
+    // small, and the whole second part was squeezed into the last moment of the first
+    const target = out("runcam.mp4");
+    const result = await createCutter(tools).write(
+      { path: target, parts: [{ source: fine, startMs: 1_600, endMs: 2_000 }, { source: coarse, startMs: 0, endMs: 800 }] },
+      { overwrite: false },
+    );
+    expect(result.durationMs).toBe(1_200);
+    const l = lumas(target);
+    expect(l.filter((v) => v < 120).map((v) => frameOf(v, 20))).toEqual([40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
+    expect(l.filter((v) => v >= 120).map((v) => frameOf(v, 120))).toEqual(Array.from({ length: 20 }, (_, i) => i));
   });
 
   it("OUT-05: never overwrites an existing file unless asked to", async () => {

@@ -132,7 +132,7 @@ function expectSamePackets(written: string, desktop: string, toleranceMs = 1): v
   }
 }
 
-const sources = { avi: "dvr.avi", mp4: "gop.mp4", second: "next.mp4" };
+const sources = { avi: "dvr.avi", mp4: "gop.mp4", second: "next.mp4", fine: "PICT0374.mp4", coarse: "PICT0375.mp4" };
 
 beforeAll(async () => {
   mkdirSync(dvr);
@@ -142,6 +142,9 @@ beforeAll(async () => {
   execFileSync(tools.ffmpeg, ["-v", "error", "-y", ...lavfi(4), "-c:v", "mjpeg", "-q:v", "4", "-c:a", "pcm_s16le", path.join(dvr, sources.avi)]);
   execFileSync(tools.ffmpeg, ["-v", "error", "-y", ...lavfi(4), "-c:v", "libopenh264", "-g", "10", "-c:a", "aac", path.join(dvr, sources.mp4)]);
   execFileSync(tools.ffmpeg, ["-v", "error", "-y", ...lavfi(2), "-c:v", "libopenh264", "-g", "10", "-c:a", "aac", path.join(dvr, sources.second)]);
+  // one camera, two MP4 time bases (1/125000 and 1/12500), as a Runcam writes them
+  execFileSync(tools.ffmpeg, ["-v", "error", "-y", ...lavfi(2), "-c:v", "libopenh264", "-g", "10", "-an", "-video_track_timescale", "125000", path.join(dvr, sources.fine)]);
+  execFileSync(tools.ffmpeg, ["-v", "error", "-y", ...lavfi(2), "-c:v", "libopenh264", "-g", "10", "-an", "-video_track_timescale", "12500", path.join(dvr, sources.coarse)]);
   const factory = ((await import(pathToFileURL(path.join(libavDir, "libav-fpvnoise.mjs")).href)) as { default: { LibAV(o: object): Promise<LibavInstance> } }).default;
   const data = new Map<string, unknown>();
   const files = createFileRegistry({ get: async (k) => data.get(k), set: async (k, v) => void data.set(k, v) });
@@ -189,6 +192,15 @@ describe("browser cutter: the desktop's cuts through libav.js", () => {
     // 9.1 (desktop) end an MP4 piece up to a frame apart: the same packets, shifted less than a frame
     expectSamePackets(path.join(dvr, "split", "joined.mp4"), await desktopCut("joined.mp4", parts), 1000 / 30);
     expect(readdirSync(scratchDir)).toEqual([]);
+  });
+
+  it("LNK-07: joins videos whose MP4 time bases differ, at the planned length", async () => {
+    const parts = [
+      { source: web(sources.fine), startMs: 1_000, endMs: 2_000 },
+      { source: web(sources.coarse), startMs: 0, endMs: 1_000 },
+    ];
+    const result = await cutter.write({ path: web("split/runcam.mp4"), parts }, { overwrite: false });
+    expect(result.durationMs).toBeGreaterThanOrEqual(1_990);
   });
 
   it("OUT-05: never overwrites an existing file unless asked to", async () => {
