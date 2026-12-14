@@ -11,20 +11,13 @@ import path from "node:path";
 import type { CancelSignal, Cutter, EncodeOptions, OutputFile, OutputPart } from "@fpvnoise/core";
 import { createEncoderFinder, videoArgs, videoFilter } from "./encoders.js";
 import { createFrameSource, type FfmpegTools } from "./index.js";
-import { FfmpegError, run, seconds } from "./run.js";
-
-/** How far back to look for the keyframe before a part's start. */
-const KEYFRAME_SEARCH_MS = 60_000;
-/** How far a written file's duration may be from the plan: stream copy ends on a packet, not a frame. */
-const DURATION_TOLERANCE_MS = 500;
+import { checkDuration, concatArgs, concatList, copyArgs, durationArgs, FfmpegError, KEYFRAME_SEARCH_MS, keyframeStart as pickKeyframe, parseDuration, seconds } from "./recipes.js";
+import { run } from "./run.js";
 
 const samePath = (a: string, b: string): boolean => {
   const norm = (p: string): string => (process.platform === "linux" ? path.resolve(p) : path.resolve(p).toLowerCase());
   return norm(a) === norm(b);
 };
-
-/** In a concat list, a path is quoted with single quotes; a quote inside becomes '\'' (media.md). */
-const concatLine = (file: string): string => `file '${file.replaceAll("'", "'\\''")}'`;
 
 export function createCutter(tools: FfmpegTools): Cutter {
   const source = createFrameSource(tools);
@@ -56,28 +49,16 @@ export function createCutter(tools: FfmpegTools): Cutter {
   /** OUT-08: the last keyframe at or before the start, so the file never starts on a broken picture. */
   const keyframeStart = async (part: OutputPart, signal?: CancelSignal): Promise<number> => {
     const keys = await source.keyframes(part.source, Math.max(0, part.startMs - KEYFRAME_SEARCH_MS), part.startMs, signal);
-    return keys.filter((k) => k <= part.startMs).at(-1) ?? 0;
+    return pickKeyframe(keys, part.startMs);
   };
 
-  // tools/libav-build/verify.mjs runs a copy of the copy and concat arguments: change both together
   const copy = async (part: OutputPart, startMs: number, to: string, signal?: CancelSignal): Promise<void> => {
-    await run(
-      tools.ffmpeg,
-      [
-        "-v", "error", "-nostdin", "-y",
-        "-ss", seconds(startMs), "-i", part.source,
-        "-t", seconds(part.endMs - startMs),
-        "-map", "0:v", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero",
-        to,
-      ],
-      part.source,
-      signal,
-    );
+    await run(tools.ffmpeg, copyArgs(part.source, startMs, part.endMs, to), part.source, signal);
   };
 
   const probeDuration = async (file: string, signal?: CancelSignal): Promise<number> => {
-    const { stdout } = await run(tools.ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], file, signal);
-    return Math.round(Number.parseFloat(stdout.toString("utf8")) * 1000);
+    const { stdout } = await run(tools.ffprobe, durationArgs(file), file, signal);
+    return parseDuration(stdout.toString("utf8"));
   };
 
   return {
@@ -131,15 +112,13 @@ export function createCutter(tools: FfmpegTools): Cutter {
             pieces.push(piece);
           }
           const list = path.join(work, "list.txt");
-          await writeFile(list, pieces.map(concatLine).join("\n") + "\n");
-          await run(tools.ffmpeg, ["-v", "error", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", list, "-map", "0", "-c", "copy", temp], target, signal);
+          await writeFile(list, concatList(pieces));
+          await run(tools.ffmpeg, concatArgs(list, temp), target, signal);
         }
 
         // OUT-09: rename only a file whose length is what the plan asked for
         const gotMs = await probeDuration(temp, signal);
-        if (Math.abs(gotMs - expectedMs) > DURATION_TOLERANCE_MS) {
-          throw new FfmpegError(`${target}: wrote ${gotMs} ms but planned ${expectedMs} ms; wrong duration, nothing kept`);
-        }
+        checkDuration(target, gotMs, expectedMs);
         if (signal?.aborted) throw new FfmpegError(`cutting ${target} was cancelled`);
         await rename(temp, target);
         return { path: target, sizeBytes: (await stat(target)).size, durationMs: gotMs };

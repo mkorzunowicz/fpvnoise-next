@@ -1,7 +1,7 @@
 {
   "name": "@fpvnoise/ffmpeg",
   "version": "0.0.0",
-  "description": "Node adapters for @fpvnoise/core that run FFmpeg as a separate process: frame source (and later the cutter).",
+  "description": "Node adapters for @fpvnoise/core that run FFmpeg as a separate process (frame source, cutter, previews), and the FFmpeg recipes the web runs through libav.js (./recipes).",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./recipes": {
+      "types": "./dist/recipes.d.ts",
+      "default": "./dist/recipes.js"
     }
   },
   "files": [
