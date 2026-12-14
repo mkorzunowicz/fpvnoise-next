@@ -151,16 +151,25 @@ const sat = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : v);
 
 /** `flags=area` when shrinking one plane: each output sample is the area-weighted mean of the input it covers. */
 function scaleArea(src: Uint8Array, sw: number, sh: number, dw: number, dh: number): Uint8Array {
+  // a scan converts hundreds of frames of one size: flat typed arrays, made once per size
   const xs = weights(sw, dw);
   const ys = weights(sh, dh);
   const out = new Uint8Array(dw * dh);
   const row = new Float64Array(dw);
+  const { first: xFirst, count: xCount, share: xShare, span: xSpan } = xs;
   for (let dy = 0; dy < dh; dy++) {
     row.fill(0);
-    for (const [sy, wy] of ys[dy] as Array<[number, number]>) {
+    const yEnd = (ys.count[dy] as number) + dy * ys.span;
+    for (let j = dy * ys.span; j < yEnd; j++) {
+      const base = ((ys.first[dy] as number) + j - dy * ys.span) * sw;
+      const wy = ys.share[j] as number;
       for (let dx = 0; dx < dw; dx++) {
+        // the same sums in the same order as the plain area mean, so the same pixels
         let sum = 0;
-        for (const [sx, wx] of xs[dx] as Array<[number, number]>) sum += wx * (src[sy * sw + sx] as number);
+        const at = base + (xFirst[dx] as number);
+        const k0 = dx * xSpan;
+        const n = xCount[dx] as number;
+        for (let k = 0; k < n; k++) sum += (xShare[k0 + k] as number) * (src[at + k] as number);
         row[dx] = (row[dx] as number) + wy * sum;
       }
     }
@@ -169,21 +178,38 @@ function scaleArea(src: Uint8Array, sw: number, sh: number, dw: number, dh: numb
   return out;
 }
 
-/** For each output index, the input indices it covers and the share of each (summing to 1). */
-function weights(from: number, to: number): Array<Array<[number, number]>> {
+/** For each output index `d`: inputs `first[d]` … `first[d] + count[d] - 1`, their shares at `share[d * span + k]` (summing to 1). */
+interface AreaWeights {
+  first: Int32Array;
+  count: Int32Array;
+  share: Float64Array;
+  span: number;
+}
+
+const weightCache = new Map<string, AreaWeights>();
+
+function weights(from: number, to: number): AreaWeights {
+  const key = `${from}>${to}`;
+  const known = weightCache.get(key);
+  if (known) return known;
   const scale = from / to;
-  const result: Array<Array<[number, number]>> = [];
+  const span = Math.ceil(scale) + 1;
+  const made: AreaWeights = { first: new Int32Array(to), count: new Int32Array(to), share: new Float64Array(to * span), span };
   for (let d = 0; d < to; d++) {
     const start = d * scale;
     const end = start + scale;
-    const list: Array<[number, number]> = [];
+    let n = 0;
     for (let s = Math.floor(start); s < Math.min(from, Math.ceil(end)); s++) {
       const cover = Math.min(end, s + 1) - Math.max(start, s);
-      if (cover > 0) list.push([s, cover / scale]);
+      if (cover <= 0) continue;
+      if (n === 0) made.first[d] = s;
+      made.share[d * span + n] = cover / scale;
+      n++;
     }
-    result.push(list);
+    made.count[d] = n;
   }
-  return result;
+  weightCache.set(key, made);
+  return made;
 }
 
 /** RGBX or BGRX (a decoder that gives no YUV) to RGB24 at `toHeight`, shrunk by area like `toRgb`. */

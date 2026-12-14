@@ -91,7 +91,14 @@ Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 
 - Chrome refuses a File System Access handle under a system folder (`AppData`, temp folders) with a
   SecurityError once it is read back from IndexedDB. Put browser test videos in an ordinary folder.
 - `onnxruntime-web/webgpu` loads its `asyncify` wasm: let Vite serve it from the import and keep
-  the package out of `optimizeDeps`.
+  the package out of `optimizeDeps`. A session takes one `run` at a time: a second while one is
+  going hung the scan, so `cnnRunner.ts` queues them.
+- Speed (2-minute 720p videos, 32 threads): one worker runs libav.js calls, YUV conversion and stage 1
+  on one thread, so scans get a worker each (`enginePool.ts`). Software `VideoDecoder`s of every
+  worker share Chrome's one media service (four at once took three times as long each); H.264 is
+  bit-exact, so it is decoded on `prefer-hardware` when `isConfigSupported` says so, and in
+  software for a codec whose hardware frames are not YUV. What is left is libav.js reading packets
+  through its own thread, about a third of a scan.
 
 ## Testing
 - Adapter tests generate their fixture with FFmpeg (`lavfi` with `geq=lum='N*8'`, so brightness

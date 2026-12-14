@@ -15,32 +15,96 @@ const JPEG_COLOR: ColorInfo = { fullRange: true, matrix: "bt601" };
 const KEPT = 4;
 
 export function createBrowserDecoder(): PacketDecoder {
-  const decoders = new Map<string, VideoDecoderFor>();
+  const decoders = new Map<string, Promise<VideoDecoderFor>>();
+  /** Codec strings whose hardware decoder hands over frames we cannot read as YUV: decoded in software. */
+  const softwareOnly = new Set<string>();
 
-  const decoderFor = (uri: string, stream: VideoStream, first: VideoPacket): VideoDecoderFor => {
-    let d = decoders.get(uri);
+  const decoderFor = async (uri: string, stream: VideoStream, first: VideoPacket): Promise<VideoDecoderFor> => {
+    const known = decoders.get(uri);
     decoders.delete(uri);
-    if (d && !d.closed) {
-      decoders.set(uri, d); // most recently used last
+    const d = known ? await known.catch(() => null) : null;
+    if (known && d && !d.closed) {
+      decoders.set(uri, known); // most recently used last
       return d;
     }
     while (decoders.size >= KEPT) {
-      const [oldest, old] = decoders.entries().next().value as [string, VideoDecoderFor];
+      const [oldest, old] = decoders.entries().next().value as [string, Promise<VideoDecoderFor>];
       decoders.delete(oldest);
-      old.close(); // after the decode it may be running
+      void old.then((o) => o.close(), () => undefined); // after the decode it may be running
     }
-    d = new VideoDecoderFor(uri, stream, first);
-    decoders.set(uri, d);
-    return d;
+    const made = (async () => {
+      const setup = decoderSetup(uri, stream, first);
+      // H.264 decoding is bit-exact, so a hardware decoder gives the same pixels as FFmpeg; it also
+      // runs beside the other workers' decodes, where software decoders share one service (media.md)
+      // HEVC has only hardware decoders, so the browser picks
+      if (stream.codec === "hevc") return new VideoDecoderFor(uri, setup, "no-preference");
+      const hardware = !softwareOnly.has(setup.config.codec) && (await supported({ ...setup.config, hardwareAcceleration: "prefer-hardware" }));
+      return new VideoDecoderFor(uri, setup, hardware ? "prefer-hardware" : "prefer-software");
+    })();
+    decoders.set(uri, made);
+    made.catch(() => decoders.delete(uri));
+    return made;
+  };
+
+  const decodeVideo = async (uri: string, stream: VideoStream, packets: readonly VideoPacket[], fromMs: number, frames: number, height: number): Promise<RgbFrame[]> => {
+    const first = packets[0] as VideoPacket;
+    const d = await decoderFor(uri, stream, first);
+    try {
+      return await d.decode(packets, fromMs, frames, height);
+    } catch (e) {
+      if (!(e instanceof UnreadableFrames)) throw e;
+      // this GPU keeps its frames to itself: decode this codec in software from now on
+      softwareOnly.add(e.codec);
+      decoders.delete(uri);
+      d.close();
+      return (await decoderFor(uri, stream, first)).decode(packets, fromMs, frames, height);
+    }
   };
 
   return async (uri, stream, packets, fromMs, frames, height, signal) => {
-    const first = packets[0];
-    if (!first) return [];
+    if (!packets[0]) return [];
     if (stream.codec === "mjpeg") return decodeJpegs(packets, fromMs, frames, height, signal);
-    if (stream.codec === "h264" || stream.codec === "hevc") return decoderFor(uri, stream, first).decode(packets, fromMs, frames, height);
+    if (stream.codec === "h264" || stream.codec === "hevc") return decodeVideo(uri, stream, packets, fromMs, frames, height);
     throw new FfmpegError(`${uri}: ${stream.codec} video cannot be decoded in the browser (H.264, HEVC and MJPEG can); the desktop app reads it`);
   };
+}
+
+const supported = async (config: VideoDecoderConfig): Promise<boolean> => {
+  try {
+    return (await VideoDecoder.isConfigSupported(config)).supported === true;
+  } catch {
+    return false;
+  }
+};
+
+/** A hardware decoder gave a frame that cannot be read as YUV. */
+class UnreadableFrames extends Error {
+  constructor(readonly codec: string) {
+    super(`${codec}: the hardware decoder's frames cannot be read`);
+  }
+}
+
+interface DecoderSetup {
+  config: VideoDecoderConfig;
+  /** From the SPS for H.264; HEVC's comes from the first frame (we do not parse its SPS). */
+  color: ColorInfo | null;
+}
+
+function decoderSetup(uri: string, stream: VideoStream, first: VideoPacket): DecoderSetup {
+  // MP4 carries avcC/hvcC as the description; Annex B streams (AVI, MPEG-TS) carry none
+  const description = isLengthPrefixed(stream.extradata) ? stream.extradata : undefined;
+  let codec: string;
+  let color: ColorInfo | null = null;
+  if (stream.codec === "h264") {
+    const sps = description ? spsFromAvcC(description) : spsFromAnnexB(first.data);
+    if (!sps) throw new FfmpegError(`${uri}: the H.264 stream has no SPS in its first keyframe`);
+    codec = avcCodecString(sps);
+    color = h264Color(sps);
+  } else {
+    // Annex B HEVC (MPEG-TS) carries no hvcC; the decoder reads the parameter sets in band
+    codec = description ? hevcCodecString(description) : "hev1.1.6.L153.B0";
+  }
+  return { config: { codec, ...(description ? { description } : {}), codedWidth: stream.width, codedHeight: stream.height, optimizeForLatency: true }, color };
 }
 
 async function decodeJpegs(packets: readonly VideoPacket[], fromMs: number, frames: number, height: number, signal?: CancelSignal): Promise<RgbFrame[]> {
@@ -68,29 +132,21 @@ class VideoDecoderFor {
   private readonly decoder: VideoDecoder;
   /** One decode at a time: each sets where the frames go and ends with a flush. */
   private queue: Promise<unknown> = Promise.resolve();
-  /** From the SPS for H.264; HEVC's comes from the first frame (we do not parse its SPS). */
   private color: ColorInfo | null;
   private onFrame: (frame: VideoFrame) => void = (frame) => frame.close();
   private failure: Error | null = null;
+  private readonly codec: string;
+  /** On hardware, a frame that is not YUV means switching to software, which always gives YUV. */
+  private readonly checkYuv: boolean;
 
   constructor(
     private readonly uri: string,
-    stream: VideoStream,
-    first: VideoPacket,
+    setup: DecoderSetup,
+    acceleration: HardwareAcceleration,
   ) {
-    // MP4 carries avcC/hvcC as the description; Annex B streams (AVI, MPEG-TS) carry none
-    const description = isLengthPrefixed(stream.extradata) ? stream.extradata : undefined;
-    let codec: string;
-    if (stream.codec === "h264") {
-      const sps = description ? spsFromAvcC(description) : spsFromAnnexB(first.data);
-      if (!sps) throw new FfmpegError(`${uri}: the H.264 stream has no SPS in its first keyframe`);
-      codec = avcCodecString(sps);
-      this.color = h264Color(sps);
-    } else {
-      // Annex B HEVC (MPEG-TS) carries no hvcC; the decoder reads the parameter sets in band
-      codec = description ? hevcCodecString(description) : "hev1.1.6.L153.B0";
-      this.color = null;
-    }
+    this.color = setup.color;
+    this.codec = setup.config.codec;
+    this.checkYuv = acceleration === "prefer-hardware";
     this.decoder = new VideoDecoder({
       output: (frame) => this.onFrame(frame),
       error: (e) => {
@@ -98,15 +154,7 @@ class VideoDecoderFor {
       },
     });
     try {
-      this.decoder.configure({
-        codec,
-        ...(description ? { description } : {}),
-        codedWidth: stream.width,
-        codedHeight: stream.height,
-        optimizeForLatency: true,
-        // software decoders hand over frames whose YUV can be read; HEVC has only hardware ones
-        hardwareAcceleration: stream.codec === "h264" ? "prefer-software" : "no-preference",
-      });
+      this.decoder.configure({ ...setup.config, hardwareAcceleration: acceleration });
     } catch (e) {
       this.decoder.close();
       throw new FfmpegError(`${uri}: the browser cannot decode this video (${(e as Error).message})`);
@@ -137,8 +185,14 @@ class VideoDecoderFor {
     if (this.closed) throw this.failure ?? new FfmpegError(`${this.uri}: the decoder was closed`);
     const times = new Map(packets.map((p) => [p.timestampUs, p.timeMs]));
     const converting: Array<Promise<RgbFrame>> = [];
+    let unreadable = false;
     // frames come out in presentation order: the first `frames` at or after fromMs are the ones
     this.onFrame = (frame) => {
+      if (this.checkYuv && !YUV_FORMATS.has(frame.format ?? "")) {
+        unreadable = true;
+        frame.close();
+        return;
+      }
       const timeMs = times.get(frame.timestamp);
       if (timeMs === undefined || timeMs < fromMs || converting.length >= frames) {
         frame.close();
@@ -154,6 +208,10 @@ class VideoDecoderFor {
       throw this.failure ?? new FfmpegError(`${this.uri}: decoding failed (${(e as Error).message})`);
     } finally {
       this.onFrame = (frame) => frame.close();
+    }
+    if (unreadable) {
+      await Promise.all(converting).then((done) => done, () => undefined);
+      throw new UnreadableFrames(this.codec);
     }
     return Promise.all(converting);
   }

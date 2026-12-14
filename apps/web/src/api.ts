@@ -1,45 +1,27 @@
 /**
  * AppApi in the browser: the shared screens (packages/app-ui) over the File System Access API, an
- * IndexedDB library and the engine's worker. The desktop's counterpart is its preload bridge.
+ * IndexedDB library and the engine's workers (enginePool.ts). The desktop's counterpart is its preload bridge.
  */
-import type { AppApi, AppInfo, WorkProgress } from "@fpvnoise/app-ui";
+import type { AppApi, AppInfo } from "@fpvnoise/app-ui";
 import { isVideoPath } from "@fpvnoise/core";
 import type { FileRegistry } from "./files.js";
 import { idb } from "./idb.js";
-import type { EngineInfo, WorkerReply, WorkerRequest } from "./engine/protocol.js";
+import type { EngineInfo, WorkerRequest } from "./engine/protocol.js";
+import { createEnginePool, type EngineWorker } from "./enginePool.js";
 
-/** DET-11: videos scanned at once. The worker shares one libav.js, so more than two only queue. */
-const SCAN_CONCURRENCY = 2;
+/** DET-11: videos scanned at once, each in a worker of its own; as on desktop, half the cores, at most 4. */
+const SCAN_CONCURRENCY = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
 
 type Op = WorkerRequest extends infer R ? (R extends { op: infer O } ? O : never) : never;
 type Args<O extends Op> = Omit<Extract<WorkerRequest, { op: O }>, "id" | "op">;
 
 export function createWebApi(files: FileRegistry): AppApi {
-  const worker = new Worker(new URL("./engine/worker.ts", import.meta.url), { type: "module", name: "fpvnoise engine" });
-  const pending = new Map<string, { resolve(v: unknown): void; reject(e: Error): void }>();
-  const listeners = new Set<(id: string, progress: WorkProgress) => void>();
-  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
-    const message = event.data;
-    if ("progress" in message) {
-      for (const l of listeners) l(message.id, message.progress);
-      return;
-    }
-    const waiting = pending.get(message.id);
-    if (!waiting) return;
-    pending.delete(message.id);
-    if (message.ok) waiting.resolve(message.value);
-    else waiting.reject(new Error(message.cancelled ? `cancelled: ${message.error}` : message.error));
-  };
-  worker.onerror = (e) => {
-    for (const [, w] of pending) w.reject(new Error(`the engine stopped: ${e.message}`));
-    pending.clear();
-  };
-
-  const ask = <O extends Op>(op: O, args: Args<O>, id: string = crypto.randomUUID()): Promise<unknown> =>
-    new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      worker.postMessage({ id, op, ...args } as WorkerRequest);
-    });
+  let started = 0;
+  const engine = createEnginePool(
+    () => new Worker(new URL("./engine/worker.ts", import.meta.url), { type: "module", name: `fpvnoise engine ${++started}` }) as unknown as EngineWorker,
+    SCAN_CONCURRENCY,
+  );
+  const ask = <O extends Op>(op: O, args: Args<O>, id: string = crypto.randomUUID()): Promise<unknown> => engine.ask({ id, op, ...args } as WorkerRequest);
 
   // videoUrl is synchronous: stat() keeps each video's File, and its URL is made on first use
   const known = new Map<string, { file: File; url?: string }>();
@@ -113,10 +95,7 @@ export function createWebApi(files: FileRegistry): AppApi {
     continuity: async (a, b) => (await ask("continuity", { a, b })) as number,
     preview: () => Promise.reject(new Error("the browser cannot play this video, and preview copies are not built in the web app yet: the desktop app plays it")),
     cancel: (id) => void ask("cancel", { target: id }),
-    onProgress(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    onProgress: (listener) => engine.onProgress(listener),
     videoUrl(path) {
       const entry = known.get(path);
       if (!entry) return "";
