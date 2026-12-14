@@ -71,7 +71,7 @@ release published.
 
 - Expo app with two native modules (Swift, Kotlin): frame source and cutter
   ([10-platform-adapters](specs/10-platform-adapters.md)).
-- `onnxruntime-react-native` runner.
+- ONNX Runtime runner in the same native module (`onnxruntime-android`, then `onnxruntime-objc`).
 
 **Exit:** the same flow on a phone with MP4 files from an SD card reader.
 

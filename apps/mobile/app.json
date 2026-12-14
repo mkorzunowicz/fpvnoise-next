@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "fpvnoise",
+    "slug": "fpvnoise",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.fpvnoise.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#121519",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.fpvnoise.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-asset",
+      "./plugins/withLongPathCmake"
+    ],
+    "scheme": "fpvnoise",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

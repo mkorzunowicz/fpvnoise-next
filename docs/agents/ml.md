@@ -56,7 +56,7 @@ phase 2; until `tools/training/` exists, the dataset and eval set below are the 
 - Inference never runs on a UI thread. In Electron that means the scan worker (see the
   [Electron guide](electron.md)), not the main process event loop or a renderer.
 - `onnxruntime-node` is a native module: it needs the Electron rebuild and `asarUnpack`. The web
-  build uses `onnxruntime-web` (WebGPU, falling back to WASM); mobile uses
-  `onnxruntime-react-native`. All three must pass the same golden fixtures.
+  build uses `onnxruntime-web` (WebGPU, falling back to WASM); Android uses
+  `onnxruntime-android`, pinned to the desktop's version, inside `apps/mobile/modules/fpvnoise-media`. All three must pass the same golden fixtures.
 - If the runtime cannot load, fall back to stage 1 only and tell the user (CLS-14). Never crash
   the scan.

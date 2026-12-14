@@ -1,0 +1,8 @@
+{
+  "name": "fpvnoise-media",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The phone's FrameSource and Cutter (docs/specs/10-platform-adapters.md): Android media APIs, called from apps/mobile/src/adapters.",
+  "license": "MIT",
+  "main": "index.ts"
+}
