@@ -28,7 +28,7 @@ timeline under the player, controls.
 
 - **APP-01** `done` Playback uses the platform's own video element. Detection never uses the player
   ([10](10-platform-adapters.md)).
-- **APP-02** `done` Videos the player cannot play (some AVI/MJPEG DVR files in Chromium) are played from a
+- **APP-02** `partial: desktop; the web app says it cannot play these yet` Videos the player cannot play (some AVI/MJPEG DVR files in Chromium) are played from a
   low-resolution preview copy made by FFmpeg on demand and cached. Detection and output always use
   the original.
 - **APP-03** `done` Frame stepping (← →) moves by one frame duration as reported by the probe.

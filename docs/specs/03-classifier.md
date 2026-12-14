@@ -56,7 +56,7 @@ from one frame to the next while real footage does not.
 
 - **CLS-07** `done` A small image model (MobileNetV3-small or EfficientNet-Lite0 class, under 10 MB)
   with four outputs: clean, breakup, noise, blank. The softmax over the three crops is averaged.
-- **CLS-08** `partial: Node; Android runs it, golden fixtures not yet checked there; web and iOS later` It ships as ONNX and runs through ONNX Runtime on every platform (Node, web,
+- **CLS-08** `partial: Node; Android and the web run it, golden fixtures not yet checked there; iOS later` It ships as ONNX and runs through ONNX Runtime on every platform (Node, web,
   React Native). See [ADR 0002](../adr/0002-onnx-runtime-everywhere.md).
 - **CLS-09** `done` Training uses the augmentations that address the resolution problem: random rescale
   from 0.5× to 2× before the crop, random JPEG/H.264-like compression, blur, aspect-ratio changes,

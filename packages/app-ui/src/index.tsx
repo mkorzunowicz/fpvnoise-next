@@ -27,7 +27,7 @@ async function start(root: ReturnType<typeof createRoot>, api: AppApi): Promise<
     engine: engineProxy(api, info),
     persist: { load: () => api.loadLibrary(), save: (data) => api.saveLibrary(data) },
     files: { stat: (path) => api.stat(path) },
-    caseInsensitivePaths: info.platform !== "linux",
+    caseInsensitivePaths: info.platform === "win32" || info.platform === "darwin",
     scanConcurrency: info.scanConcurrency,
   });
   const first = store.getSnapshot().videos[0];

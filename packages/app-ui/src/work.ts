@@ -6,7 +6,7 @@ import type { PostProcessSettings, RawSegment, ScanProgress } from "@fpvnoise/co
 
 export interface AppInfo {
   detectorVersion: string;
-  /** "win32", "darwin", "linux": decides whether paths ignore case (LIB-04). */
+  /** "win32", "darwin", "linux" or "web": paths ignore case on the first two only (LIB-04). */
   platform: string;
   /** Things that do not work in this run, e.g. stage 2 missing (CLS-14). Shown to the user. */
   problems: string[];

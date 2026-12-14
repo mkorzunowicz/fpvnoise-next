@@ -85,8 +85,8 @@ change, state the assumption in one line, and carry on.
   `apps/<name>/src/adapters/` (the Expo native modules, for example).
 - `packages/app-ui/`: the desktop and web screens (React). They reach their shell only through
   `AppApi` (`useApi()`); each shell implements it and calls `mountApp`.
-- `apps/<name>/` (phase 3 on): `cli`, `desktop`, `mobile`. Apps import `@fpvnoise/core` and
-  `@fpvnoise/ffmpeg`, never their internals.
+- `apps/<name>/` (phase 3 on): `cli`, `desktop`, `web`, `mobile`. Apps import `@fpvnoise/core` and
+  `@fpvnoise/ffmpeg` (the web: `@fpvnoise/ffmpeg/recipes`), never their internals.
 - `tools/` (phase 2 on): `dataset/` (TypeScript: pre-label, extract frames, review page; see its
   README) and `training/` (Python, to come).
 - Times are integer milliseconds everywhere; names end in `Ms`.

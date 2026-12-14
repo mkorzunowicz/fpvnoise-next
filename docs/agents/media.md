@@ -17,6 +17,8 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
 - Kill the child process when the operation is cancelled and when the app quits.
 
 ## Frames
+- An input `-ss` already counts from the container's start time: pass the time from the start,
+  never `startMs` added (that read every frame `startMs` late on MPEG-TS and offset MP4s).
 - Frame-accurate extraction puts `-ss` **before** `-i` (fast input seek, then decode to the exact
   frame), outputs `-f rawvideo -pix_fmt rgb24` to stdout, and scales with `scale=-2:480`. Return
   the frame's real time, not the requested one (DET-02).
@@ -73,7 +75,19 @@ Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 
   never from `VideoFrame.colorSpace`: Chrome reported "limited BT.709" for a full-range BT.601
   stream, and libav.js leaves them unset without a decoder. Convert YUV to RGB in our code
   (`copyTo`), not through a canvas: that gave FFmpeg's pixels exactly; the canvas was up to 20 off.
-- Still open: scaling sources above 480p so the pixels match FFmpeg's `scale=…:flags=area`.
+- YUV to RGB matches FFmpeg pixel for pixel when `toRgb` (apps/web) copies swscale's x86 path:
+  13-bit coefficients, `pmulhw` (floor), nearest chroma. The textbook formula was 3 levels off.
+- Still open: sources above 480p. Shrinking the planes by area before converting comes within
+  about 1.3 levels on real footage, not exactly: swscale's scaled path rounds its own way.
+
+## Learned building the web app (apps/web)
+- FFmpeg logic lives once, in `@fpvnoise/ffmpeg/recipes` (arguments, parsers, frame rules); the
+  web runs it through libav.js's `ffprobe`/`ffmpeg` CLI, which writes its output with `-o`.
+  Change a recipe there, never a copy in the web app.
+- Chrome refuses a File System Access handle under a system folder (`AppData`, temp folders) with a
+  SecurityError once it is read back from IndexedDB. Put browser test videos in an ordinary folder.
+- `onnxruntime-web/webgpu` loads its `asyncify` wasm: let Vite serve it from the import and keep
+  the package out of `optimizeDeps`.
 
 ## Testing
 - Adapter tests generate their fixture with FFmpeg (`lavfi` with `geq=lum='N*8'`, so brightness
