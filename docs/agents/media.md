@@ -17,6 +17,8 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
 - Kill the child process when the operation is cancelled and when the app quits.
 
 ## Frames
+- An input `-ss` already counts from the container's start time: pass the time from the start,
+  never `startMs` added (that read every frame `startMs` late on MPEG-TS and offset MP4s).
 - Frame-accurate extraction puts `-ss` **before** `-i` (fast input seek, then decode to the exact
   frame), outputs `-f rawvideo -pix_fmt rgb24` to stdout, and scales with `scale=-2:480`. Return
   the frame's real time, not the requested one (DET-02).
@@ -34,6 +36,10 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
 - Never modify, move or delete a source video (OUT-10). Never overwrite an existing output unless
   the user chose overwrite (OUT-05).
 - In concat list files, escape single quotes in paths (`'` becomes `'\''`).
+- The concat demuxer keeps the first file's time base and does not rescale the others: give every
+  MP4 piece one with `-video_track_timescale` (`pieceArgs`). One Runcam wrote PICT0374 at 1/125000
+  and PICT0375 at 1/12500; the join squeezed the second file into the first's last moment, and
+  only the duration check (OUT-09) noticed.
 
 ## Licensing
 - Bundle only an **LGPL** FFmpeg build (ADR 0004): on desktop a separate process; on the web the
@@ -73,7 +79,26 @@ Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 
   never from `VideoFrame.colorSpace`: Chrome reported "limited BT.709" for a full-range BT.601
   stream, and libav.js leaves them unset without a decoder. Convert YUV to RGB in our code
   (`copyTo`), not through a canvas: that gave FFmpeg's pixels exactly; the canvas was up to 20 off.
-- Still open: scaling sources above 480p so the pixels match FFmpeg's `scale=…:flags=area`.
+- YUV to RGB matches FFmpeg pixel for pixel when `toRgb` (apps/web) copies swscale's x86 path:
+  13-bit coefficients, `pmulhw` (floor), nearest chroma. The textbook formula was 3 levels off.
+- Still open: sources above 480p. Shrinking the planes by area before converting comes within
+  about 1.3 levels on real footage, not exactly: swscale's scaled path rounds its own way.
+
+## Learned building the web app (apps/web)
+- FFmpeg logic lives once, in `@fpvnoise/ffmpeg/recipes` (arguments, parsers, frame rules); the
+  web runs it through libav.js's `ffprobe`/`ffmpeg` CLI, which writes its output with `-o`.
+  Change a recipe there, never a copy in the web app.
+- Chrome refuses a File System Access handle under a system folder (`AppData`, temp folders) with a
+  SecurityError once it is read back from IndexedDB. Put browser test videos in an ordinary folder.
+- `onnxruntime-web/webgpu` loads its `asyncify` wasm: let Vite serve it from the import and keep
+  the package out of `optimizeDeps`. A session takes one `run` at a time: a second while one is
+  going hung the scan, so `cnnRunner.ts` queues them.
+- Speed (2-minute 720p videos, 32 threads): one worker runs libav.js calls, YUV conversion and stage 1
+  on one thread, so scans get a worker each (`enginePool.ts`). Software `VideoDecoder`s of every
+  worker share Chrome's one media service (four at once took three times as long each); H.264 is
+  bit-exact, so it is decoded on `prefer-hardware` when `isConfigSupported` says so, and in
+  software for a codec whose hardware frames are not YUV. What is left is libav.js reading packets
+  through its own thread, about a third of a scan.
 
 ## Testing
 - Adapter tests generate their fixture with FFmpeg (`lavfi` with `geq=lum='N*8'`, so brightness

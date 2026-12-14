@@ -2,10 +2,9 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import type { CancelSignal } from "@fpvnoise/core";
+import { FfmpegError } from "./recipes.js";
 
-export class FfmpegError extends Error {
-  override name = "FfmpegError";
-}
+export { FfmpegError, seconds } from "./recipes.js";
 
 export interface RunResult {
   stdout: Buffer;
@@ -50,6 +49,3 @@ export function run(bin: string, args: string[], uri: string, signal?: CancelSig
     });
   });
 }
-
-/** Milliseconds as FFmpeg's seconds, to the millisecond (OUT-07). */
-export const seconds = (ms: number): string => (ms / 1000).toFixed(3);

@@ -4,7 +4,7 @@
  */
 import { checkNamePattern, type PostProcessSettings } from "@fpvnoise/core";
 import { useEffect, useState } from "react";
-import { useLibrary, useStore } from "../useLibrary.js";
+import { useApi, useLibrary, useStore } from "../useLibrary.js";
 
 /** Seconds in a text box; commits on Enter or leaving the box, refuses values out of range. */
 function SecondsField(props: { label: string; hint?: string; ms: number; minMs: number; maxMs: number; onChange: (ms: number) => void }) {
@@ -56,6 +56,7 @@ const TEN_MINUTES = 600_000;
 
 export function SettingsPanel({ example }: { example?: string | undefined }) {
   const store = useStore();
+  const api = useApi();
   const { settings, scanConcurrency } = useLibrary();
   const pp = settings.postProcess;
   const setPost = (change: Partial<PostProcessSettings>): void => store.updateSettings({ postProcess: { ...pp, ...change } });
@@ -69,7 +70,7 @@ export function SettingsPanel({ example }: { example?: string | undefined }) {
   const named = (n: number): string => `${pattern.replaceAll("{name}", stem).replaceAll("{n}", String(n))}${ext}`;
 
   const chooseFolder = async (): Promise<void> => {
-    const dir = await window.fpvnoise.pickOutputFolder();
+    const dir = await api.pickOutputFolder();
     if (dir) store.updateSettings({ outputDir: dir });
   };
   const defaultFolder = (): void => store.updateSettings({ outputDir: "" });

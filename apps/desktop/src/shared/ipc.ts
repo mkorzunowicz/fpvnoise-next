@@ -3,7 +3,10 @@
  * names and payload types, imported by both sides. The preload script exposes `DesktopApi` as
  * `window.fpvnoise`; nothing else crosses.
  */
-import type { EncodeOptions, EngineScanResult, MediaInfo, OutputFile, PostProcessSettings, RawSegment, RgbFrame, SaveResult, ScanProgress, VideoCodec } from "@fpvnoise/core";
+import type { AppInfo, ScanRequest, WorkProgress } from "@fpvnoise/app-ui/work";
+import type { EncodeOptions, EngineScanResult, MediaInfo, OutputFile, RgbFrame, SaveResult, VideoCodec } from "@fpvnoise/core";
+
+export type { AppInfo, ScanRequest, WorkProgress };
 
 export const CHANNELS = {
   info: "app:info",
@@ -26,27 +29,6 @@ export const CHANNELS = {
 
 /** Served by main from files in the library only, with range requests so seeking works. */
 export const VIDEO_SCHEME = "fpv-video";
-
-export interface AppInfo {
-  detectorVersion: string;
-  /** "win32", "darwin", "linux": decides whether paths ignore case (LIB-04). */
-  platform: string;
-  /** Things that do not work in this run, e.g. stage 2 missing (CLS-14). Shown to the user. */
-  problems: string[];
-  /** DET-11: videos scanned at once on this machine. */
-  scanConcurrency: number;
-}
-
-export interface ScanRequest {
-  stepMs: number;
-  postProcess: PostProcessSettings;
-}
-
-export type WorkProgress =
-  | { kind: "scan"; progress: ScanProgress }
-  | { kind: "segment"; segment: RawSegment }
-  | { kind: "save"; doneMs: number; totalMs: number }
-  | { kind: "preview"; doneMs: number; durationMs: number };
 
 export interface DesktopApi {
   info(): Promise<AppInfo>;

@@ -1,7 +1,16 @@
 import type { LibrarySnapshot, LibraryStore } from "@fpvnoise/library-store";
+import type { AppApi } from "./api.js";
 import { createContext, useContext, useSyncExternalStore } from "react";
 
 export const StoreContext = createContext<LibraryStore | null>(null);
+export const ApiContext = createContext<AppApi | null>(null);
+
+/** The shell's API (Electron's preload bridge, or the browser's). */
+export function useApi(): AppApi {
+  const api = useContext(ApiContext);
+  if (!api) throw new Error("no app api");
+  return api;
+}
 
 export function useStore(): LibraryStore {
   const store = useContext(StoreContext);

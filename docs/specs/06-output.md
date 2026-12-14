@@ -22,7 +22,7 @@ it without touching any files.
 
 ## Naming and location
 
-- **OUT-03** `done` The default output folder is `split/` next to the source video. It MAY be set to any
+- **OUT-03** `partial: web saves a dropped video's flights only to a folder picked in Settings` The default output folder is `split/` next to the source video. It MAY be set to any
   folder.
 - **OUT-04** `done` Default name: `<first source name>_<n>.<ext>`, with `n` counting flights from 1 in
   each source video's order. A flight that spans videos takes the name of the video where it
@@ -47,7 +47,7 @@ it without touching any files.
 - **OUT-10** `done` Source videos are never modified, moved or deleted by this process.
 - **OUT-11** `done` Temporary files (such as FFmpeg concat lists) live in the OS temp folder, have unique
   names, and are always removed. (v1 reused a fixed `merge.txt` in the FFmpeg folder.)
-- **OUT-12** `done` Output is cancellable between files and SHOULD be cancellable within a file. Cancelling
+- **OUT-12** `partial: web cancels between files and parts, not within one` Output is cancellable between files and SHOULD be cancellable within a file. Cancelling
   leaves only completed files.
 - **OUT-13** `done` The result of a batch is a report listing each output file with its parts, its size,
   and the space saved compared to the sources. Its totals give the noise time removed and the
@@ -68,7 +68,7 @@ it without touching any files.
 Most DVRs compress lightly while recording (MJPEG AVI files run at 20-35 Mbit/s), so a re-encoded
 flight can be far smaller than a stream copy. It costs time and some quality, so it is opt-in.
 
-- **OUT-15** `done` The user MAY choose to re-encode instead of stream copy, picking the codec
+- **OUT-15** `partial: desktop; not yet web` The user MAY choose to re-encode instead of stream copy, picking the codec
   (H.264, HEVC, AV1), a maximum height (the source's, 1080, 720 or 480; never scaled up) and a
   video bitrate. Re-encoded files are MP4 with AAC audio, whatever the source container. A
   hardware encoder is used when one works on the machine (found by a trial encode, not by the

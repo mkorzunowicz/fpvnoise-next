@@ -55,15 +55,17 @@ checked by probe (OUT-09). CI runs the adapter suite on all three.
 **Exit:** feature parity with the v1 inventory in [07-desktop-app](specs/07-desktop-app.md);
 release published.
 
-## Phase 5 — Web (planned)
+## Phase 5 — Web (in progress)
 
 - Web adapters: a frame source decoding our libav.js build's packets with WebCodecs (MJPEG with
   `ImageDecoder`), a cutter running the desktop cutter's `ffmpeg` arguments
   through our LGPL libav.js build ([tools/libav-build](../tools/libav-build/README.md), ADR 0004),
   onnxruntime-web. Chromium only (File System Access); the page points to the desktop app for
   speed and the full feature set.
-- UI: the Expo app's web target (see the decision below) or the desktop React UI built for the
-  browser.
+- UI: the desktop's screens, served by `apps/web` ([ADR 0007](adr/0007-web-app-reuses-the-desktop-ui.md)).
+- Built: library from picked or dropped folders and videos, scan (stage 1 and 2), player for what
+  the browser plays, saving by stream copy into the picked folder. Not yet: previews for AVI/MJPEG
+  (APP-02), re-encoding (OUT-15), golden fixtures run in the browser (CLS-12).
 
 **Exit:** scan + review + output of MP4 files fully in the browser, nothing uploaded.
 
@@ -75,13 +77,13 @@ release published.
 
 **Exit:** the same flow on a phone with MP4 files from an SD card reader.
 
-## Decision to take before phase 5: how many UIs?
+## Decided before phase 5: how many UIs?
 
 | Option | UIs to maintain | Trade-off |
 |---|---|---|
-| A. Electron UI (React DOM) + Expo app (iOS, Android, web) | 2 | Desktop UI tuned for mouse and keyboard; web comes from Expo. **Current favourite.** |
+| A. Electron UI (React DOM) + Expo app (iOS, Android, web) | 2 | Desktop UI tuned for mouse and keyboard; web comes from Expo. |
 | B. Expo everywhere, Electron loads the Expo web build | 1 | One UI for all, but desktop feel (shortcuts, dense layout, drag and drop of folders) needs extra work in React Native Web. |
-| C. Electron UI also served as the web app, separate Expo app for mobile | 2 | Web app equals desktop app; mobile UI separate. |
+| C. Electron UI also served as the web app, separate Expo app for mobile | 2 | Web app equals desktop app; mobile UI separate. **Chosen** ([ADR 0007](adr/0007-web-app-reuses-the-desktop-ui.md)). |
 
 Whatever is chosen, the core and the view state (stores/hooks driving library, scan, timeline) are
 shared; only the components differ.

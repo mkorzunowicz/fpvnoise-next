@@ -71,7 +71,7 @@ For short flights it means loss.
 - **DET-10** `done` One failing video MUST NOT stop a batch. Its entry is marked *error* with the reason,
   and the batch continues.
 - **DET-11** `done` Batch scanning MAY run several videos in parallel. The default concurrency is 1 on
-  mobile and `min(4, cpuCount / 2)` on desktop.
+  mobile and `min(4, cpuCount / 2)` on desktop and the web (there, each video in an engine worker of its own).
 - **DET-12** `done` After a successful scan, link detection ([05](05-linking.md)) runs for the entry if
   auto-linking is on.
 

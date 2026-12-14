@@ -5,7 +5,7 @@ still proposed). When the app is created, pin the Electron version and the packa
 
 ## Processes and the boundary
 - **Main** owns windows, the filesystem and the library file. **Renderer** is the React UI and is
-  untrusted. **Preload** is the only bridge.
+  untrusted: `packages/app-ui`, mounted by `src/renderer/main.tsx` with the preload bridge as its `AppApi`. **Preload** is the only bridge.
 - Every window: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`,
   `webSecurity: true`. Flipping one to make something work is a security change: ask first.
 - Preload exposes **named functions** with `contextBridge.exposeInMainWorld` (`api.scan(path)`,

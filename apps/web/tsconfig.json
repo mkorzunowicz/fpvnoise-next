@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false, "noEmit": true, "declaration": false, "declarationMap": false,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "jsx": "react-jsx", "types": [],
+    "module": "ESNext", "moduleResolution": "Bundler"
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

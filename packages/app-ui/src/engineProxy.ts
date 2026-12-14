@@ -3,9 +3,10 @@
  * scan worker. Progress comes back as events; cancelling a signal cancels the work there.
  */
 import { ScanCancelledError, type CancelSignal, type Engine } from "@fpvnoise/core";
-import type { AppInfo, DesktopApi, WorkProgress } from "../shared/ipc.js";
+import type { AppApi } from "./api.js";
+import type { AppInfo, WorkProgress } from "./work.js";
 
-export function engineProxy(api: DesktopApi, info: AppInfo): Engine {
+export function engineProxy(api: AppApi, info: AppInfo): Engine {
   const listeners = new Map<string, (p: WorkProgress) => void>();
   api.onProgress((id, p) => listeners.get(id)?.(p));
 

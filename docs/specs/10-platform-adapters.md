@@ -21,7 +21,7 @@ The player is **not** a port. Playback is UI, and each app uses its platform's p
 | `Cutter` | `ffmpeg -c copy` (concat demuxer for multi-part files) | The desktop cutter's `ffmpeg -c copy` arguments, run by our LGPL libav.js build; written with the File System Access API | `AVMutableComposition` + `AVAssetExportSession` passthrough | Media3 `Transformer` (trim optimisation) or `MediaExtractor` + `MediaMuxer` |
 | Formats | Everything FFmpeg reads | MP4/MOV, AVI, MKV, TS (what `tools/libav-build` includes); not yet AAC audio in TS, which needs an AAC decoder | MP4/MOV only | MP4 (and what MediaExtractor reads) |
 
-- **PA-01** `partial: FFmpeg adapter tested on Windows only, no CI` Every adapter MUST pass the shared adapter test suite: probe accuracy, frame at an
+- **PA-01** `partial: FFmpeg adapter tested on Windows only, no CI; the web's libav.js half tested in Node against it, its WebCodecs half by hand in Chrome` Every adapter MUST pass the shared adapter test suite: probe accuracy, frame at an
   exact time (checked against fixture videos with a visible frame counter), keyframe reporting,
   cut accuracy, and the classifier golden fixtures (CLS-12).
 - **PA-02** `done` Adapters own and release native resources (decoders, frame buffers). A long batch MUST
@@ -48,6 +48,13 @@ binaries withdrawn, so mobile uses the operating system's media APIs. AVFoundati
 media stack do not read AVI/MJPEG; the app says so for those files instead of failing silently.
 Videos come from the Files app or the system picker (SD card readers work on both).
 
-**One UI for web and mobile.** Expo builds for iOS, Android and the web from one React Native
-codebase, and picks adapter files by platform extension (`frameSource.web.ts`,
-`frameSource.native.ts`). See [plan](../plan.md), phases 5–6.
+**Built (apps/web).** The frame source and cutter run the desktop's own recipes (`@fpvnoise/ffmpeg/recipes`)
+through libav.js. Against the desktop on the same files: probe and keyframes equal; frame times
+equal; H.264 pixels equal up to 480p (colour range and matrix from the SPS, swscale's fixed-point
+conversion); MJPEG within 3 levels (Chrome's JPEG decoder); sources above 480p within about 1.3
+levels on average after shrinking (swscale's scaled path is not copied). Stream-copied cuts hold
+the desktop's packets; FFmpeg 8.1 (libav.js) and 9.1 (desktop) place them within a millisecond,
+and a joined flight's second part within a frame.
+
+**UIs.** The web app serves the desktop's screens (`packages/app-ui`, [ADR 0007](../adr/0007-web-app-reuses-the-desktop-ui.md));
+the Expo app is for iOS and Android. See [plan](../plan.md), phases 5–6.

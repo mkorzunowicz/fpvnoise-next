@@ -75,7 +75,7 @@ A segment where a flight starts MAY carry `"skip": true`: the user left that fli
 - **LIB-14** `done` Recording `detectorVersion` lets the app offer to re-scan after a better model ships,
   replacing v1's global "redo prediction" switch. Entries marked *edited* are never re-scanned
   without asking.
-- **LIB-15** `partial: desktop and Android` Where the library is stored is platform-specific: the app data folder on desktop,
+- **LIB-15** `partial: desktop, web and Android` Where the library is stored is platform-specific: the app data folder on desktop,
   IndexedDB/OPFS on the web, the app sandbox on mobile.
 - **LIB-16** `todo` The app MAY also write a sidecar file `<video>.fpvnoise.json` next to each video
   holding that video's timeline and link. That keeps the work with the footage when an SD card or

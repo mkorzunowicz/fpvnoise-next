@@ -1,12 +1,13 @@
 import { useState, type DragEvent } from "react";
 import { Editor, type SidePanel } from "./components/Editor.js";
 import { TopBar } from "./components/TopBar.js";
-import { useAddVideos, useLibrary } from "./useLibrary.js";
+import { useAddVideos, useApi, useLibrary } from "./useLibrary.js";
 
 const carriesFiles = (e: DragEvent): boolean => e.dataTransfer.types.includes("Files");
 
 export function App({ problems }: { problems: string[] }) {
   const library = useLibrary();
+  const api = useApi();
   const add = useAddVideos();
   const [side, setSide] = useState<SidePanel>("flights");
   const [dragging, setDragging] = useState(false);
@@ -15,7 +16,7 @@ export function App({ problems }: { problems: string[] }) {
   const drop = async (e: DragEvent): Promise<void> => {
     e.preventDefault();
     setDragging(false);
-    await add(await window.fpvnoise.addDropped([...e.dataTransfer.files]));
+    await add(await api.addDropped(e.dataTransfer));
   };
   return (
     <div

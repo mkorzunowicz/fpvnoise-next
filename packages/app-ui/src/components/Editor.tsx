@@ -1,7 +1,7 @@
 import { addSegment, deleteSegment, moveEnd, moveStart, splitSegment, type Timeline } from "@fpvnoise/core";
 import { clock, type VideoView } from "@fpvnoise/library-store";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLibrary, useStore } from "../useLibrary.js";
+import { useApi, useLibrary, useStore } from "../useLibrary.js";
 import { FlightsPanel } from "./FlightsPanel.js";
 import { EncodeSettings } from "./EncodeSettings.js";
 import { LibraryPanel } from "./LibraryPanel.js";
@@ -44,10 +44,10 @@ type Preview =
 
 /** APP-02: once the original cannot play, a preview copy is made (or found in the cache) and played instead. */
 function usePreview(video: VideoView, needed: boolean): Preview {
+  const api = useApi();
   const [preview, setPreview] = useState<Preview>({ kind: "none" });
   useEffect(() => {
     if (!needed) return;
-    const api = window.fpvnoise;
     const id = crypto.randomUUID();
     let live = true;
     setPreview({ kind: "making", done: 0 });
@@ -68,12 +68,13 @@ function usePreview(video: VideoView, needed: boolean): Preview {
       off();
       api.cancel(id);
     };
-  }, [needed, video.path]);
+  }, [api, needed, video.path]);
   return preview;
 }
 
 function Player({ video }: { video: VideoView }) {
   const store = useStore();
+  const api = useApi();
   const { canUndo } = useLibrary();
   const ref = useRef<HTMLVideoElement>(null);
   const [nowMs, setNowMs] = useState(0);
@@ -202,7 +203,7 @@ function Player({ video }: { video: VideoView }) {
         ) : (
           <video
             ref={ref}
-            src={preview.kind === "ready" ? preview.url : window.fpvnoise.videoUrl(video.path)}
+            src={preview.kind === "ready" ? preview.url : api.videoUrl(video.path)}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onSeeked={seeked}

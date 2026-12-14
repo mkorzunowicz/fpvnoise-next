@@ -1,0 +1,30 @@
+{
+  "name": "@fpvnoise/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "fpvnoise in the browser (Chromium): the desktop's screens over libav.js, WebCodecs and onnxruntime-web (docs/specs/10-platform-adapters.md).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "predev": "npm run build --prefix ../.. && node scripts/copy-assets.mjs",
+    "dev": "vite",
+    "prebuild": "npm run build --prefix ../.. && node scripts/copy-assets.mjs",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fpvnoise/app-ui": "0.0.0",
+    "@fpvnoise/core": "0.0.0",
+    "@fpvnoise/ffmpeg": "0.0.0",
+    "@fpvnoise/library-store": "0.0.0",
+    "onnxruntime-web": "1.31.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "vite": "7.3.8"
+  }
+}

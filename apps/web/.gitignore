@@ -1,0 +1,4 @@
+/dist/
+# copied by scripts/copy-assets.mjs: the libav.js build and the detector
+/public/libav/
+/public/detector/

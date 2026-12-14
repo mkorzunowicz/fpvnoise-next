@@ -28,7 +28,7 @@ timeline under the player, controls.
 
 - **APP-01** `done` Playback uses the platform's own video element. Detection never uses the player
   ([10](10-platform-adapters.md)).
-- **APP-02** `done` Videos the player cannot play (some AVI/MJPEG DVR files in Chromium) are played from a
+- **APP-02** `partial: desktop; the web app says it cannot play these yet` Videos the player cannot play (some AVI/MJPEG DVR files in Chromium) are played from a
   low-resolution preview copy made by FFmpeg on demand and cached. Detection and output always use
   the original.
 - **APP-03** `done` Frame stepping (← →) moves by one frame duration as reported by the probe.
@@ -54,6 +54,8 @@ timeline under the player, controls.
   overall and per-video progress, and has one Cancel action that always works. (In v1, Stop did not
   cancel a batch output.)
 - **APP-06** `done` Errors are listed per video in a panel, not as modal dialogs.
+- **APP-09** `done` When a scan ends, the same panel says so in a box of its own: how many videos it
+  scanned, how many failed and how long it took, or that it was cancelled.
 
 ## Settings
 

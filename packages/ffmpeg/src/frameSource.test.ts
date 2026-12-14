@@ -70,6 +70,17 @@ describe("FFmpeg frame source", () => {
     expect(frame?.data).toEqual(truth[10]);
   });
 
+  it("DET-02: counts times from the container's start when it is not zero (MP4 offsets, MPEG-TS)", async () => {
+    const late = path.join(dir, "late.mp4");
+    const made = spawnSync(tools.ffmpeg, ["-v", "error", "-y", "-i", fixture, "-c", "copy", "-output_ts_offset", "0.2", late]);
+    if (made.status !== 0) throw new Error(`could not make ${late}: ${made.stderr}`);
+
+    const [frame] = await createFrameSource(tools).frames(late, { timeMs: 400, height: H, count: 1 });
+
+    expect(frame?.timeMs).toBe(400);
+    expect(frame?.data[0]).toBe(truth[10]?.[0]);
+  });
+
   it("DET-01: returns the last frame for a time after it starts but before the video ends", async () => {
     // the scan's last sample is at duration − average frame length; in a variable frame rate DVR file
     // the real last frame can start a few ms before that (it was 530 324 against 530 329 ms)
