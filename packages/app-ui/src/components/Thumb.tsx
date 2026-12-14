@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
+import type { AppApi } from "../api.js";
+import { useApi } from "../useLibrary.js";
 
 const cache = new Map<string, Promise<string>>();
 
 /** LIB-08: a frame a few seconds into the first segment, or at 3 s before a scan. Cached per video and time. */
-function thumbnail(path: string, atMs: number): Promise<string> {
+function thumbnail(api: AppApi, path: string, atMs: number): Promise<string> {
   const key = `${path}@${atMs}`;
   let url = cache.get(key);
   if (!url) {
-    url = window.fpvnoise.thumbnail(path, atMs).then((f) => {
+    url = api.thumbnail(path, atMs).then((f) => {
       const canvas = document.createElement("canvas");
       canvas.width = f.width;
       canvas.height = f.height;
@@ -30,13 +32,14 @@ function thumbnail(path: string, atMs: number): Promise<string> {
 }
 
 export function Thumb({ path, atMs }: { path: string; atMs: number }) {
+  const api = useApi();
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    thumbnail(path, atMs).then((u) => live && setSrc(u), () => live && setSrc(null));
+    thumbnail(api, path, atMs).then((u) => live && setSrc(u), () => live && setSrc(null));
     return () => {
       live = false;
     };
-  }, [path, atMs]);
+  }, [api, path, atMs]);
   return src ? <img className="thumb" src={src} alt="" /> : <div className="thumb" />;
 }

@@ -1,4 +1,4 @@
-import { useAddVideos, useLibrary, useStore } from "../useLibrary.js";
+import { useAddVideos, useApi, useLibrary, useStore } from "../useLibrary.js";
 import type { SidePanel } from "./Editor.js";
 import { encodeSummary } from "./EncodeSettings.js";
 import { ScanAllButton } from "./ScanAllButton.js";
@@ -6,11 +6,12 @@ import { VideoStepper } from "./VideoStepper.js";
 
 export function TopBar(props: { side: SidePanel; onSide: (side: SidePanel) => void }) {
   const store = useStore();
+  const api = useApi();
   const library = useLibrary();
   const add = useAddVideos();
   const idle = library.work.kind === "idle";
   const open = async (): Promise<void> => {
-    const videos = await window.fpvnoise.pickFolders();
+    const videos = await api.pickFolders();
     if (videos) await add(videos);
   };
   const all = store.plan("all");

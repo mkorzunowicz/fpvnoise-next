@@ -2,7 +2,7 @@
 import { VIDEO_CODECS, type VideoCodec } from "@fpvnoise/core";
 import { formatBytes } from "@fpvnoise/library-store";
 import { useEffect, useState } from "react";
-import { useLibrary, useStore } from "../useLibrary.js";
+import { useApi, useLibrary, useStore } from "../useLibrary.js";
 
 const CODEC_LABEL: Record<VideoCodec, string> = { h264: "H.264", hevc: "HEVC", av1: "AV1" };
 const CODEC_HINT: Record<VideoCodec, string> = {
@@ -65,6 +65,7 @@ function MbpsField({ kbps, onChange }: { kbps: number; onChange: (kbps: number) 
 
 export function EncodeSettings() {
   const store = useStore();
+  const api = useApi();
   const { encode } = useLibrary().settings;
   const [encoders, setEncoders] = useState<Partial<Record<VideoCodec, string>> | "checking" | "failed">("checking");
   const set = (change: Partial<typeof encode>): void => store.updateSettings({ encode: { ...encode, ...change } });
@@ -73,7 +74,7 @@ export function EncodeSettings() {
   useEffect(() => {
     if (!encode.enabled) return;
     let live = true;
-    window.fpvnoise.encoders().then((found) => live && setEncoders(found), () => live && setEncoders("failed"));
+    api.encoders().then((found) => live && setEncoders(found), () => live && setEncoders("failed"));
     return () => {
       live = false;
     };
