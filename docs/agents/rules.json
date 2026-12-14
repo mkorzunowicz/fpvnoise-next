@@ -543,7 +543,8 @@
         {
           "ts": 1797116280051,
           "note": "Again: fakeVideo returns the first frame at or after a time, the FFmpeg source on AVI returned the frame before, and bisect looped forever on a real file with all tests green"
-        }
+        },
+        { "ts": 1797284649547, "category": "checks", "note": "files.test.ts's in-memory KeyValue handed every registry the same Map, which IndexedDB never does, so the page/worker stale-roots bug passed its test until the fake copied on get and set." }
       ]
     },
     {
