@@ -140,7 +140,8 @@ export function createLibavMedia(libav: LibavInstance, open: (uri: string) => Pr
       try {
         return await runProbe(args, await mountedName(uri));
       } catch (e) {
-        throw new FfmpegError(`${uri}: ${(e as Error).message}`);
+        const message = (e as Error).message;
+        throw new FfmpegError(message.startsWith(uri) ? message : `${uri}: ${message}`);
       }
     });
 

@@ -43,9 +43,11 @@ class FakeDir {
   }
 }
 
+/** As IndexedDB: every get and set is a copy (handles themselves are shared, as clones of one entry). */
 function memory(): KeyValue {
   const data = new Map<string, unknown>();
-  return { get: async (k) => data.get(k), set: async (k, v) => void data.set(k, v) };
+  const copy = (v: unknown): unknown => (v instanceof Map ? new Map(v) : v);
+  return { get: async (k) => copy(data.get(k)), set: async (k, v) => void data.set(k, copy(v)) };
 }
 
 const handle = <T>(fake: FakeDir | FakeFile): T => fake as unknown as T;
@@ -97,6 +99,18 @@ describe("file registry: library paths for browser handles", () => {
 
     await files.folder("DVR/split", { create: true });
     expect(dvr.children.map((c) => c.name)).toEqual(["split"]);
+  });
+
+  it("LIB-01: a video dropped after the engine started is found by the engine", async () => {
+    // the page and the engine's worker each have a registry over the same IndexedDB
+    const store = memory();
+    const page = createFileRegistry(store);
+    const worker = createFileRegistry(store);
+    await page.addFolder(handle(new FakeDir("DVR")));
+    await worker.roots(); // the worker has read the roots once
+
+    const path = await page.addFile(handle(new FakeFile("PICT0463.mp4", "flight")));
+    expect(await (await worker.file(path)).text()).toBe("flight");
   });
 
   it("LIB-09: names a path whose folder is not in the library", async () => {

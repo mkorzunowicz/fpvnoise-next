@@ -31,9 +31,10 @@ export interface FileRegistry {
 const KEY = "roots";
 
 export function createFileRegistry(store: KeyValue): FileRegistry {
+  // the page and the engine worker each keep a copy: one adds roots the other has not read yet
   let cache: Map<string, FileSystemHandle> | null = null;
-  const load = async (): Promise<Map<string, FileSystemHandle>> => {
-    if (!cache) {
+  const load = async (fresh = false): Promise<Map<string, FileSystemHandle>> => {
+    if (!cache || fresh) {
       const saved = await store.get(KEY);
       cache = saved instanceof Map ? (saved as Map<string, FileSystemHandle>) : new Map();
     }
@@ -42,7 +43,7 @@ export function createFileRegistry(store: KeyValue): FileRegistry {
 
   /** The name `handle` is registered under, registering it under a free one if it is new. */
   const register = async (handle: FileSystemHandle): Promise<string> => {
-    const roots = await load();
+    const roots = await load(true);
     for (const [name, known] of roots) if (known.kind === handle.kind && (await known.isSameEntry(handle))) return name;
     let name = handle.name;
     for (let n = 2; roots.has(name); n++) name = handle.kind === "file" ? withSuffix(handle.name, n) : `${handle.name} (${n})`;
@@ -55,7 +56,7 @@ export function createFileRegistry(store: KeyValue): FileRegistry {
     const roots = await load();
     // a root's name may hold " (2)" but never "/": the first part is the root
     const [name = "", ...rest] = path.split("/");
-    const root = roots.get(name);
+    const root = roots.get(name) ?? (await load(true)).get(name);
     if (!root) throw new Error(`${path}: the folder "${name}" is not in the library any more; add it again`);
     return { root, rest, name };
   };
@@ -92,7 +93,7 @@ export function createFileRegistry(store: KeyValue): FileRegistry {
       return walk(root as FileSystemDirectoryHandle, rest, options?.create ?? false);
     },
     root: async (path) => (await rootOf(path)).root,
-    roots: load,
+    roots: () => load(),
   };
 }
 
