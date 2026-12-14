@@ -53,6 +53,8 @@ export interface StoreDeps {
   caseInsensitivePaths: boolean;
   /** DET-11: videos scanned at once; 1 when left out. Desktop apps pass `scanConcurrencyFor(cpus)`. */
   scanConcurrency?: number;
+  /** Milliseconds, for how long a scan took (APP-09); `Date.now` when left out. */
+  now?: () => number;
 }
 
 /** DET-11: how many videos a desktop scans at once, from its CPU count. Each scan runs FFmpeg processes besides its share of the classifier. */
@@ -124,6 +126,14 @@ export interface SaveReport {
   totals?: SaveTotals;
 }
 
+/** APP-09: what the last scan did, shown when it ends. */
+export interface ScanReport {
+  scanned: number;
+  failed: number;
+  cancelled: boolean;
+  tookMs: number;
+}
+
 export interface SaveTotals {
   sources: number;
   sourceBytes: number;
@@ -145,6 +155,7 @@ export interface LibrarySnapshot {
   /** APP-08: videos scanned at once, and what the platform would pick (DET-11). */
   scanConcurrency: { value: number; platformDefault: number };
   lastSave?: SaveReport;
+  lastScan?: ScanReport;
   /** The last failure to save the library itself. */
   persistError?: string;
 }
@@ -264,6 +275,8 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
   let work: Work = { kind: "idle" };
   let running: { cancel(): void } | null = null;
   let lastSave: SaveReport | undefined;
+  let lastScan: ScanReport | undefined;
+  const now = deps.now ?? Date.now;
   let persistError: string | undefined;
   const listeners = new Set<() => void>();
   let snapshot: LibrarySnapshot | null = null;
@@ -425,6 +438,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
           toScan: items.filter(wantsScan).length,
           scanConcurrency: { value: settings.scanConcurrency ?? platformConcurrency, platformDefault: platformConcurrency },
           ...(lastSave ? { lastSave } : {}),
+          ...(lastScan ? { lastScan } : {}),
           ...(persistError !== undefined ? { persistError } : {}),
         };
       }
@@ -483,6 +497,8 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
 
       const source = cancelSource();
       running = source;
+      const startedAt = now();
+      const report = { scanned: 0, failed: 0 };
       // DET-11: up to scanConcurrency videos at once, started in library order (DET-09)
       const active: string[] = [];
       let finished = 0;
@@ -522,10 +538,14 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
           item.changedOnDisk = false;
           item.undo = [];
           item.redo = [];
+          report.scanned += 1;
           await autoLink(path, source.signal);
         } catch (e) {
           // DET-07: a cancelled scan keeps the previous timeline; other failures stay on the video (DET-10)
-          if (!source.signal.aborted) item.entry.error = message(e);
+          if (!source.signal.aborted) {
+            item.entry.error = message(e);
+            report.failed += 1;
+          }
         } finally {
           item.scanning = false;
           delete item.progress;
@@ -549,6 +569,7 @@ export async function openLibraryStore(deps: StoreDeps): Promise<LibraryStore> {
       } finally {
         running = null;
         work = { kind: "idle" };
+        lastScan = { ...report, cancelled: source.signal.aborted, tookMs: now() - startedAt };
         changed();
       }
     },

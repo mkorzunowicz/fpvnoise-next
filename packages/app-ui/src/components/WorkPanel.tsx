@@ -1,4 +1,4 @@
-import { formatBytes, formatSpan, type SaveTotals } from "@fpvnoise/library-store";
+import { formatBytes, formatSpan, type SaveTotals, type ScanReport } from "@fpvnoise/library-store";
 import { fileName } from "../format.js";
 import { useLibrary, useStore } from "../useLibrary.js";
 
@@ -21,11 +21,22 @@ function SaveSummary({ totals: t }: { totals: SaveTotals }) {
 }
 
 
+/** APP-09: how the last scan ended and how long it took. */
+function ScanDone({ report: r }: { report: ScanReport }) {
+  const videos = `${r.scanned} video${r.scanned === 1 ? "" : "s"}`;
+  return (
+    <div className={r.cancelled ? "done-item cancelled" : "done-item"}>
+      <b>{r.cancelled ? "Scan cancelled" : "Finished scanning"}</b>: {videos} in {formatSpan(r.tookMs)}
+      {r.failed > 0 ? `, ${r.failed} failed (below)` : ""}
+    </div>
+  );
+}
+
 /** Progress with one Cancel that always works (APP-05), errors per video (APP-06), and the last save report (OUT-13). */
 export function WorkPanel() {
   const store = useStore();
   const library = useLibrary();
-  const { work, lastSave } = library;
+  const { work, lastSave, lastScan } = library;
   // DET-11: several videos can be scanning at once; each one's progress counts towards the bar
   const inFlight = library.videos.filter((v) => v.progress !== undefined);
   const partial = inFlight.reduce((sum, v) => sum + (v.progress ?? 0), 0);
@@ -52,6 +63,7 @@ export function WorkPanel() {
           {lastSave.failed.map((f) => <div className="small err" key={f.path}>{fileName(f.path)}: {f.reason}</div>)}
         </div>
       ) : null}
+      {lastScan && work.kind === "idle" ? <ScanDone report={lastScan} /> : null}
       {errors.length > 0 ? (
         <div className="errors">
           <h3>Problems</h3>

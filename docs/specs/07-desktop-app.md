@@ -54,6 +54,8 @@ timeline under the player, controls.
   overall and per-video progress, and has one Cancel action that always works. (In v1, Stop did not
   cancel a batch output.)
 - **APP-06** `done` Errors are listed per video in a panel, not as modal dialogs.
+- **APP-09** `done` When a scan ends, the same panel says so in a box of its own: how many videos it
+  scanned, how many failed and how long it took, or that it was cancelled.
 
 ## Settings
 

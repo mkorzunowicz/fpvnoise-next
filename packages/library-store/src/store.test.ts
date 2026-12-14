@@ -185,6 +185,35 @@ describe("library store (ADR 0006)", () => {
     expect(after.work).toEqual({ kind: "idle" });
   });
 
+  it("APP-09: a finished scan reports how many videos it scanned, how many failed and how long it took", async () => {
+    const three: Script = Object.fromEntries(["A", "B", "C"].map((n) => [`D:/dvr/${n}.MP4`, { durationMs: 60_000, ...(n === "B" ? { scanError: "bad frame" } : {}) }]));
+    const engine = fakeEngine(three);
+    const clock = [1_000, 13_500];
+    const store = await openLibraryStore({ ...deps(engine), scanConcurrency: 2, now: () => clock.shift() ?? 99_999 });
+    await store.addVideos(Object.keys(three));
+    expect(store.getSnapshot().lastScan).toBeUndefined();
+
+    await store.scan("all");
+
+    expect(store.getSnapshot().lastScan).toEqual({ scanned: 2, failed: 1, cancelled: false, tookMs: 12_500 });
+  });
+
+  it("APP-09: a cancelled scan says so, counting only the videos it finished", async () => {
+    const three: Script = Object.fromEntries(["A", "B", "C"].map((n) => [`D:/dvr/${n}.MP4`, { durationMs: 60_000 }]));
+    const engine = fakeEngine(three);
+    const store = await openLibraryStore({ ...deps(engine), now: () => 0 });
+    await store.addVideos(Object.keys(three));
+    const release = engine.hold();
+
+    const done = store.scan("all");
+    await settle();
+    store.cancel();
+    release();
+    await done;
+
+    expect(store.getSnapshot().lastScan).toMatchObject({ scanned: 0, failed: 0, cancelled: true });
+  });
+
   it("DET-11: a video named twice is scanned once, and a concurrency that is no number scans one at a time", async () => {
     const two: Script = { "D:/dvr/A.MP4": { durationMs: 60_000 }, "D:/dvr/B.MP4": { durationMs: 60_000 } };
     const engine = fakeEngine(two);
