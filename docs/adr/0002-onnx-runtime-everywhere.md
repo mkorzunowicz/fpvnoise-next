@@ -11,8 +11,13 @@ only, and it is not reliable across resolutions.
 
 - Train in Python (PyTorch), export to ONNX.
 - Run with ONNX Runtime: `onnxruntime-node` (CLI, Electron), `onnxruntime-web` (browser, WebGPU or
-  WASM), `onnxruntime-react-native` (iOS, Android). All MIT-licensed, maintained by Microsoft.
+  WASM), on phones the platform libraries (`onnxruntime-android`; `onnxruntime-objc` on iOS) called
+  from the app's own Expo native module. All MIT-licensed, maintained by Microsoft.
 - The stage 1 feature model is not ONNX: it is a few weights in JSON evaluated by the core.
+
+*Amended 2026-12-14:* phones call ONNX Runtime from our Expo module rather than through
+`onnxruntime-react-native`, whose Android build file fails on Gradle 9 (`VersionNumber` is gone) and
+takes whatever `onnxruntime-android` is newest instead of a pinned version.
 
 ## Consequences
 

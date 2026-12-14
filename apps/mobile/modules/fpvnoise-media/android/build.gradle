@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.fpvnoise'
+version = '0.0.0'
+
+android {
+  namespace "dev.fpvnoise.media"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.0"
+  }
+}
+
+dependencies {
+  // stage 2 (CLS-08): the same onnxruntime version as the desktop's onnxruntime-node; MIT
+  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.1'
+}

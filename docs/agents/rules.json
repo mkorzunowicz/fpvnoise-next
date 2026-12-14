@@ -285,7 +285,8 @@
         }
       },
       "votes": [
-        { "ts": 1797161783934, "category": "checks", "note": "A library-store test of 'a refused link changes nothing' passed against the bug: getSnapshot() is cached until changed() runs, and a throwing call never runs it. Also: decideJoin built display text in core, which typescript.md forbids; the review caught it." }
+        { "ts": 1797161783934, "category": "checks", "note": "A library-store test of 'a refused link changes nothing' passed against the bug: getSnapshot() is cached until changed() runs, and a throwing call never runs it. Also: decideJoin built display text in core, which typescript.md forbids; the review caught it." },
+        { "ts": 1797265932372, "category": "skipped-rule", "note": "Read only the first 40 lines of typescript.md before the mobile adapters, missing its error rule (Error subclasses naming the video and time) and the exhaustive-switch rule; review caught both." }
       ]
     },
     {
@@ -336,7 +337,8 @@
           "ts": 1797115479886,
           "note": "Second millisecond-rounding bug: keyframe times were Math.round'ed, so -ss landed 0.05 ms before the keyframe and FFmpeg cut from the previous one; media.md should say to round seek times toward the frame (keyframes up, last-frame requests down), never to the nearest"
         },
-        { "ts": 1797158396329, "category": "checks", "note": "Batched framesAt passed every constant-rate fixture but gave wrong pixels on real variable-rate DVR files (FFmpeg's default constant-rate output dropped and duplicated frames); my first comparison checked times only. media.md now says to keep -fps_mode passthrough and compare pixels against a reference decode; the adapter tests gained a VFR fixture." }
+        { "ts": 1797158396329, "category": "checks", "note": "Batched framesAt passed every constant-rate fixture but gave wrong pixels on real variable-rate DVR files (FFmpeg's default constant-rate output dropped and duplicated frames); my first comparison checked times only. media.md now says to keep -fps_mode passthrough and compare pixels against a reference decode; the adapter tests gained a VFR fixture." },
+        { "ts": 1797265931457, "category": "skipped-rule", "note": "Wrote the Android frame source (Kotlin, apps/mobile/modules) without reading media.md: it compared raw microseconds while reporting rounded ms and counted from the first video frame, not the container start, unlike the desktop adapter; review caught it. The gate's edit-adapters situation did not fire on a .kt file under apps/mobile/modules." }
       ]
     },
     {
@@ -616,6 +618,52 @@
       "votes": [
         { "ts": 1797189297801, "category": "checks", "note": "A new git worktree has no .cache/ffmpeg-dl, so 4 FFmpeg adapter test files failed with 'FFmpeg not found' until FPVNOISE_FFMPEG_DIR was set by hand; testFfmpegDir could also look in the main checkout's .cache (git rev-parse --git-common-dir)." },
         { "ts": 1797192423373, "category": "checks", "note": "Again in a second worktree, and the desktop app would not start there either: npm ci left node_modules/electron without its binary ('Electron uninstall') until ELECTRON_EXEC_PATH pointed at the main checkout's electron.exe. Worktree setup should cover FFmpeg and Electron together." }
+      ]
+    },
+    {
+      "id": "await-async-io",
+      "kind": "guide",
+      "level": "enforced",
+      "status": "proposed",
+      "title": "Fail the checks on an unawaited promise (typescript-eslint no-floating-promises)",
+      "situation": "edit-ts",
+      "target": "package.json",
+      "source": "Proposed by an agent",
+      "evidence": "expo-file-system's File.write and File.move return promises in SDK 58; storage.ts called them without await, so the second library save failed as an uncaught rejection the store never saw, and scans were lost on restart. Typecheck passes floating promises; only a lint rule sees them, and the repo has no lint yet.",
+      "check": null,
+      "votes": [
+        { "ts": 1797265942254, "category": "checks", "note": "expo-file-system's File.write and File.move return promises in SDK 58; storage.ts called them without await, so the second library save failed as an uncaught rejection the store never saw, and scans were lost on restart. Typecheck passes floating promises; only a lint rule sees them, and the repo has no lint yet." }
+      ]
+    },
+    {
+      "id": "expo-module-plain-args",
+      "kind": "guide",
+      "level": "jit",
+      "status": "proposed",
+      "title": "Pass only numbers and strings to an Expo AsyncFunction; copy typed arrays in a synchronous Function",
+      "situation": "edit-source",
+      "target": "apps/mobile/README.md",
+      "source": "Proposed by an agent",
+      "evidence": "framesAt took a list of records; Expo read their properties lazily on its background queue, which crashed Hermes with SIGSEGV mid-scan. Fixed by flat numbers and a synchronous putModelInput. Nothing in the types or docs warned.",
+      "check": null,
+      "votes": [
+        { "ts": 1797265943320, "category": "information-access", "note": "framesAt took a list of records; Expo read their properties lazily on its background queue, which crashed Hermes with SIGSEGV mid-scan. Fixed by flat numbers and a synchronous putModelInput. Nothing in the types or docs warned." }
+      ]
+    },
+    {
+      "id": "parity-exact-ms",
+      "kind": "guide",
+      "level": "prose",
+      "status": "proposed",
+      "title": "Compare a new adapter with the desktop on saved milliseconds, not on displayed durations",
+      "situation": "edit-adapters",
+      "target": "docs/specs/10-platform-adapters.md",
+      "source": "Proposed by an agent",
+      "evidence": "Claimed the phone matched the desktop because both showed '1 min 42 s'; the saved segment started at 867 ms instead of 0 (a negative seek skipped the first frames on Android). Comparing library.json with the desktop's segments, and frames at fixed times through a debug screen, found and confirmed the fix.",
+      "whyProse": "Needs a device or emulator beside the desktop adapter; until the PA-01 suite and CLS-12 fixtures run on every adapter (#5) no check can see it",
+      "check": null,
+      "votes": [
+        { "ts": 1797265953221, "category": "standards", "note": "Claimed the phone matched the desktop because both showed '1 min 42 s'; the saved segment started at 867 ms instead of 0 (a negative seek skipped the first frames on Android). Comparing library.json with the desktop's segments, and frames at fixed times through a debug screen, found and confirmed the fix." }
       ]
     }
   ]
