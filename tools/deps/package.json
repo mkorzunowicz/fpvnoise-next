@@ -1,0 +1,8 @@
+{
+  "name": "@fpvnoise/deps",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fetches and releases the pinned binaries in deps.json: the detector bundle, libav.js and FFmpeg (ADR 0008).",
+  "license": "MIT",
+  "type": "module"
+}

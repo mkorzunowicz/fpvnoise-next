@@ -105,7 +105,7 @@ Measured in Chrome with the `tools/libav-build` wasm on 720×480 files; see ADR 
   encodes the frame number) and compare against one plain sequential decode of the same file:
   an independent truth, not the adapter checking itself. Generating with a GOP needs
   `-sc_threshold 1000000000`, or every brightness step becomes a keyframe.
-- Tests find FFmpeg through `FPVNOISE_FFMPEG_DIR` or `.cache/ffmpeg-dl/`, and fail (not skip)
+- Tests find FFmpeg through `FPVNOISE_FFMPEG_DIR` or `.cache/ffmpeg/bin` (`npm run deps -- fetch`), and fail (not skip)
   without it, so a missing FFmpeg never reads as a pass.
 - In CI they must run on Windows, macOS and Linux (PA-01). A test that only runs on the
   developer's OS does not prove an adapter.

@@ -12,10 +12,11 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/core packages/ffmpeg packages/onnx-node packages/library-store tools/dataset",
-    "typecheck": "tsc -b packages/core packages/ffmpeg packages/onnx-node packages/library-store tools/dataset && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json && tsc -p packages/onnx-node/tsconfig.test.json && tsc -p packages/library-store/tsconfig.test.json && tsc -p tools/dataset/tsconfig.test.json && tsc -p packages/app-ui/tsconfig.json && tsc -p apps/desktop/tsconfig.node.json && tsc -p apps/desktop/tsconfig.web.json && tsc -p apps/web/tsconfig.json && tsc -p apps/web/tsconfig.test.json && tsc -p apps/mobile/tsconfig.json",
+    "build": "tsc -b packages/core packages/ffmpeg packages/onnx-node packages/library-store tools/dataset tools/deps",
+    "typecheck": "tsc -b packages/core packages/ffmpeg packages/onnx-node packages/library-store tools/dataset tools/deps && tsc -p packages/core/tsconfig.test.json && tsc -p packages/ffmpeg/tsconfig.test.json && tsc -p packages/onnx-node/tsconfig.test.json && tsc -p packages/library-store/tsconfig.test.json && tsc -p tools/dataset/tsconfig.test.json && tsc -p tools/deps/tsconfig.test.json && tsc -p packages/app-ui/tsconfig.json && tsc -p apps/desktop/tsconfig.node.json && tsc -p apps/desktop/tsconfig.web.json && tsc -p apps/web/tsconfig.json && tsc -p apps/web/tsconfig.test.json && tsc -p apps/mobile/tsconfig.json",
     "test": "vitest run",
-    "dataset": "npm run build && node tools/dataset/dist/main.js"
+    "dataset": "npm run build && node tools/dataset/dist/main.js",
+    "deps": "tsc -b tools/deps && node tools/deps/dist/main.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

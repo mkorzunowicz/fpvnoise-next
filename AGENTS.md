@@ -88,7 +88,8 @@ change, state the assumption in one line, and carry on.
 - `apps/<name>/` (phase 3 on): `cli`, `desktop`, `web`, `mobile`. Apps import `@fpvnoise/core` and
   `@fpvnoise/ffmpeg` (the web: `@fpvnoise/ffmpeg/recipes`), never their internals.
 - `tools/` (phase 2 on): `dataset/` (TypeScript: pre-label, extract frames, review page; see its
-  README) and `training/` (Python, to come).
+  README) and `training/` (Python, to come). `deps/` fetches the detector bundle, libav.js and
+  FFmpeg pinned in `deps.json` into `.cache/` (`npm run deps -- fetch`, ADR 0008).
 - Times are integer milliseconds everywhere; names end in `Ms`.
 - Requirement IDs (`DET-07`) in comments only where the code would otherwise look arbitrary.
 

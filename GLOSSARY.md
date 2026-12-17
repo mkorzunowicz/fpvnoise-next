@@ -82,6 +82,11 @@ An interface the **Core** needs from a platform: frame source, CNN runner, cutte
 **Adapter**:
 One platform's implementation of a **Port**.
 
+**Pinned binary**:
+A file the apps need that git does not hold (a **Detector bundle**, libav.js, FFmpeg), pinned in
+`deps.json` to a release tag and SHA-256 and fetched into `.cache/<name>/` (ADR 0008).
+_Avoid_: asset (GitHub's word for any release file), dependency (npm's)
+
 **Engine**:
 The four coarse operations a UI asks of a platform: probe, scan, save, thumbnail. The **Core**
 builds one from the **Ports** (ADR 0006); the desktop app reaches it through IPC.

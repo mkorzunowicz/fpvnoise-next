@@ -8,10 +8,11 @@ cuts and joins by stream copy, with the same `ffmpeg` arguments as the desktop c
 
 ## Build
 
-Needs Docker only.
+The web app and its tests use the release pinned in `deps.json`, fetched into `.cache/libav` by
+`npm run deps -- fetch` (ADR 0008): build only to change it. Needs Docker only.
 
 ```sh
-tools/libav-build/build.sh            # into .cache/libav
+tools/libav-build/build.sh            # into .cache/libav-build
 tools/libav-build/build.sh some/dir   # elsewhere
 ```
 
@@ -27,14 +28,26 @@ About 5 minutes. The output:
 ## Check a build
 
 ```sh
-node tools/libav-build/verify.mjs     # the build in .cache/libav
+node tools/libav-build/verify.mjs .cache/libav-build   # a new build (default: the pinned .cache/libav)
 ```
 
-It makes DVR-like inputs with the native FFmpeg (`FPVNOISE_FFMPEG_DIR` or `.cache/ffmpeg-dl`),
+It makes DVR-like inputs with the native FFmpeg (`FPVNOISE_FFMPEG_DIR` or `.cache/ffmpeg/bin`),
 runs the desktop cutter's stream-copy arguments through both (a cut from an MJPEG+PCM AVI and from
 H.264+AAC in MP4 and in MPEG-TS, a flight split over two AVIs joined with the concat demuxer), and
 fails unless every output has the same packets. Run it after any change to this folder. Its
 arguments are a copy of the cutter's: change both together.
+
+## Release a build
+
+A build that passes `verify.mjs` reaches the web app as a new release, with its LGPL source
+offered beside it (pack the two `source/` folders as `.tar.gz` first):
+
+```sh
+npm run deps -- release libav --tag libav-<libav.js version>-<n> --notes-file notes.md \
+  --offer <out>/source/ffmpeg-8.1.tar.xz --offer <out>/source/libavjs-source.tar.gz \
+  --offer ffmpeg-patches.tar.gz --offer fpvnoise-config.tar.gz \
+  <out>/libav-fpvnoise.js <out>/libav-fpvnoise.mjs <out>/libav-*.wasm.* <out>/libav.types.d.ts
+```
 
 ## Known gap
 

@@ -32,22 +32,20 @@ tools/dataset/  pre-labels DVR footage, extracts training frames, builds a revie
 
 ## Development
 
-Requires Node 22+ and an **LGPL** build of FFmpeg (the adapter tests and dataset tools run it).
-Point `FPVNOISE_FFMPEG_DIR` at the folder holding `ffmpeg` and `ffprobe`, or on Windows download it
-into the git-ignored `.cache/`:
-
-```sh
-mkdir -p .cache/ffmpeg-dl && cd .cache/ffmpeg-dl
-gh release download latest -R BtbN/FFmpeg-Builds -p 'ffmpeg-n9.1-latest-win64-lgpl-9.1.zip' -p checksums.sha256
-grep 'win64-lgpl-9.1.zip' checksums.sha256 | sha256sum -c - && unzip -q ffmpeg-n9.1-latest-win64-lgpl-9.1.zip
-cd ../..
-```
+Requires Node 22+.
 
 ```sh
 npm install
-npm run typecheck   # also builds packages/*/dist, which tests of dependent packages import
+npm run deps -- fetch   # the detector bundle, libav.js and FFmpeg pinned in deps.json, into .cache/
+npm run typecheck       # also builds packages/*/dist, which tests of dependent packages import
 npm test
 ```
+
+`deps.json` pins each binary to a release of this repo and checks its SHA-256 (ADR 0008); run
+`fetch` again after it changes, and in every new worktree. FFmpeg is pinned for Windows and Linux
+x64: elsewhere, point `FPVNOISE_FFMPEG_DIR` at an **LGPL** build holding `ffmpeg` and `ffprobe`.
+`FPVNOISE_DETECTOR_DIR` and `FPVNOISE_LIBAV_DIR` likewise point at an unreleased build. A new
+version is published with `npm run deps -- release` (see `tools/deps/src/main.ts`).
 
 ## License
 

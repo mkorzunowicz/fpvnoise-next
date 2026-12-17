@@ -40,8 +40,8 @@ npm run build --workspace @fpvnoise/web   # static site in dist/
 ```
 
 `scripts/copy-assets.mjs` copies into `public/` (git-ignored) what git does not hold: the libav.js
-build from `.cache/libav` (`tools/libav-build/build.sh`, needs Docker; or `FPVNOISE_LIBAV_DIR`)
-and the detector from `../models/current` (or `FPVNOISE_DETECTOR_DIR`).
+build from `.cache/libav` and the detector bundle from `.cache/detector`, both pinned in `deps.json`
+and fetched by `npm run deps -- fetch` (or `FPVNOISE_LIBAV_DIR`, `FPVNOISE_DETECTOR_DIR`).
 
 ## Layout
 

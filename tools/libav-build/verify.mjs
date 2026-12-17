@@ -2,7 +2,7 @@
 // arguments through both and compares the written packets. Input is read from a disk-backed Blob
 // and output is written in chunks, as in the browser.
 // usage: node tools/libav-build/verify.mjs [libav dir]   (default .cache/libav)
-// Native FFmpeg: FPVNOISE_FFMPEG_DIR or the development download in .cache/ffmpeg-dl.
+// Native FFmpeg: FPVNOISE_FFMPEG_DIR or the pinned build in .cache/ffmpeg (npm run deps -- fetch).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,10 +12,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const libavDir = path.resolve(process.argv[2] ?? path.join(root, ".cache/libav"));
 const binDir = process.env.FPVNOISE_FFMPEG_DIR ?? (() => {
-  const cache = path.join(root, ".cache/ffmpeg-dl");
-  const build = fs.existsSync(cache) && fs.readdirSync(cache).find((n) => fs.existsSync(path.join(cache, n, "bin")));
-  if (!build) throw new Error(`native FFmpeg not found: set FPVNOISE_FFMPEG_DIR or download it into ${cache}`);
-  return path.join(cache, build, "bin");
+  const bin = path.join(root, ".cache/ffmpeg/bin");
+  if (!fs.existsSync(bin)) throw new Error(`native FFmpeg not found in ${bin}: run npm run deps -- fetch, or set FPVNOISE_FFMPEG_DIR`);
+  return bin;
 })();
 const exe = (name) => path.join(binDir, process.platform === "win32" ? `${name}.exe` : name);
 const native = (args, cwd) => execFileSync(exe("ffmpeg"), [...common, ...args], { cwd, encoding: "utf8" });
