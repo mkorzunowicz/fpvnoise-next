@@ -1,54 +1,54 @@
 {
   "note": "Written by `python -m fpvtrain golden-stage1` (tools/training). The core and fpvtrain must both reproduce these verdicts (CLS-12).",
   "bundle": {
-    "version": "stage1-0",
+    "version": "stage1-1",
     "kind": "logistic-regression",
     "features": [
       {
         "name": "lumaMean",
         "transform": "identity",
-        "mean": 89.9201604060673,
-        "scale": 29.841225944377406,
-        "weight": 0.10324604813764893
+        "mean": 88.4704008989675,
+        "scale": 30.32758902645868,
+        "weight": 0.04232488365134064
       },
       {
         "name": "lumaStd",
         "transform": "log",
-        "mean": 3.6055772333015046,
-        "scale": 1.570566400516766,
-        "weight": -2.9189214971416297
+        "mean": 3.479876629281626,
+        "scale": 2.0060766471210334,
+        "weight": -4.082424231465762
       },
       {
         "name": "lumaEntropy",
         "transform": "identity",
-        "mean": 6.84294154122194,
-        "scale": 1.3578455457180445,
-        "weight": -0.13717428396333461
+        "mean": 6.798936803233685,
+        "scale": 1.502942105106717,
+        "weight": 0.10368217767307829
       },
       {
         "name": "laplacianRatio",
         "transform": "log",
-        "mean": -1.3127066913922183,
-        "scale": 1.8913614508965348,
-        "weight": 3.644567885256811
+        "mean": -1.3257025432702283,
+        "scale": 2.017093620224298,
+        "weight": 4.018368572299428
       },
       {
         "name": "temporalCorrelation",
         "transform": "identity",
-        "mean": 0.5137558457592158,
-        "scale": 0.43014179315886153,
-        "weight": -2.722595933922622
+        "mean": 0.49655449091101816,
+        "scale": 0.43371836634011146,
+        "weight": -2.875300590911625
       }
     ],
     "logEpsilon": 0.001,
-    "intercept": -3.2962649853464634,
-    "lowThreshold": 0.19481163307790422,
-    "highThreshold": 0.8789265582558697,
-    "blankLumaStd": 0.0772995324385225,
+    "intercept": -3.0922265598766274,
+    "lowThreshold": 0.18526625799939803,
+    "highThreshold": 0.8893460214739844,
+    "blankLumaStd": 0.04916352570579165,
     "onMissingFeature": "unsure",
     "training": {
-      "samples": 806,
-      "videos": 40,
+      "samples": 844,
+      "videos": 41,
       "folds": 5,
       "maxKeptNoise": 0.01,
       "boundaryMs": 5000
@@ -65,7 +65,7 @@
         "temporalCorrelation": 0.95
       },
       "label": "clean",
-      "pNoise": 0.00011699290054412826
+      "pNoise": 8.071192835101171e-05
     },
     {
       "name": "bright static",
@@ -77,7 +77,19 @@
         "temporalCorrelation": 0.013
       },
       "label": "noise",
-      "pNoise": 0.9333392191189035
+      "pNoise": 0.9373450130550663
+    },
+    {
+      "name": "frozen static under a no-signal band, for stage 2",
+      "features": {
+        "lumaMean": 148.5,
+        "lumaStd": 68.8,
+        "lumaEntropy": 3.85,
+        "laplacianRatio": 0.42,
+        "temporalCorrelation": null
+      },
+      "label": "unsure",
+      "pNoise": null
     },
     {
       "name": "flat screen",
@@ -89,7 +101,7 @@
         "temporalCorrelation": 1.0
       },
       "label": "blank",
-      "pNoise": 0.9573030556297829
+      "pNoise": 0.9583568730073968
     },
     {
       "name": "dark screen with faint grain",
@@ -100,8 +112,8 @@
         "laplacianRatio": 0.4,
         "temporalCorrelation": 0.1
       },
-      "label": "blank",
-      "pNoise": 0.9999968977920809
+      "label": "noise",
+      "pNoise": 0.9999975695245478
     },
     {
       "name": "fast motion, for stage 2",
@@ -113,7 +125,7 @@
         "temporalCorrelation": 0.2
       },
       "label": "unsure",
-      "pNoise": 0.3368178592129842
+      "pNoise": 0.33157455750833453
     },
     {
       "name": "no next frame, for stage 2",

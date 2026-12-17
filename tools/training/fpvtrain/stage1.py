@@ -69,7 +69,8 @@ def choose_blank_std(rows):
 
 def train(rows, version, max_kept_noise=MAX_KEPT_NOISE):
     """Fits on the given (train + val) rows and returns the bundle as a JSON-ready dict."""
-    rows = data.for_training(rows)
+    # a frame missing a feature (no next frame, or a frozen one) is never decided by stage 1: stage 2's
+    rows = [r for r in data.for_training(rows) if data.transform(r["features"]) is not None]
     y = data.targets(rows)
     low, high = choose_thresholds(out_of_fold(rows), y, max_kept_noise)
     mean, scale, model = _fit(data.matrix(rows), y)

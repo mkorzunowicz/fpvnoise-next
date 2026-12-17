@@ -140,8 +140,10 @@ describe("loadDetector (CLS-11)", () => {
   const runner = { load: async () => {}, dispose: async () => {}, run: async () => ({ dims: [3, 4], data: new Float32Array(12) }) };
 
   it("names the detector after both stages, or says stage 2 is missing", () => {
-    expect(loadDetector(stage1, { meta: { version: "stage2-0", cutThreshold: 0.73 }, runner }).version).toBe("stage1-0+stage2-0");
-    expect(loadDetector(stage1).version).toBe("stage1-0+features-only");
+    // the golden fixture's version changes when it is retrained
+    const version = (stage1 as { version: string }).version;
+    expect(loadDetector(stage1, { meta: { version: "stage2-0", cutThreshold: 0.73 }, runner }).version).toBe(`${version}+stage2-0`);
+    expect(loadDetector(stage1).version).toBe(`${version}+features-only`);
   });
 
   it("refuses a stage 2 bundle without a usable cut threshold", () => {

@@ -19,7 +19,9 @@ export interface FrameFeatures {
   laplacianRatio: number;
   /**
    * Pearson correlation of luma between this frame and the next: about 0 for static, high for
-   * footage. 1 when both frames are flat and equal. Null without a next frame.
+   * footage. 1 when both frames are flat and equal. Null without a next frame, and when the next
+   * frame repeats a picture that is not flat exactly: a frozen frame shows no motion to measure
+   * (Orqa goggles repeat a frame of static while the signal is lost), so stage 2 decides.
    */
   temporalCorrelation: number | null;
 }
@@ -103,6 +105,12 @@ function correlation(a: Float32Array, b: Float32Array): number {
   return covariance / a.length / Math.sqrt(sa.variance * sb.variance);
 }
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export function frameFeatures(frame: RgbFrame, next?: RgbFrame): FrameFeatures {
   const luma = lumaOf(frame);
   const { mean, variance } = meanAndVariance(luma);
@@ -113,7 +121,8 @@ export function frameFeatures(frame: RgbFrame, next?: RgbFrame): FrameFeatures {
     if (next.width !== frame.width || next.height !== frame.height) {
       throw new RangeError(`next frame is ${next.width}x${next.height}, expected ${frame.width}x${frame.height}`);
     }
-    temporalCorrelation = correlation(luma, lumaOf(next));
+    const frozen = !flat && sameBytes(frame.data, next.data);
+    temporalCorrelation = frozen ? null : correlation(luma, lumaOf(next));
   }
 
   return {

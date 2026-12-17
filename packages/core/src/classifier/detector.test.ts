@@ -62,8 +62,11 @@ function scriptedRunner(probs: [number, number, number, number]): CnnRunner & { 
 describe("createDetector", () => {
   const stage1 = parseStage1Bundle(fixture<{ bundle: unknown }>("stage1-golden.json").bundle);
   const frame = formulaFrame(640, 480);
-  // the same frame twice: correlation 1, a steady picture, decided by stage 1 without the CNN
-  const steady = [frame, frame];
+  // the frame and a copy with one pixel changed: correlation about 1, a steady picture decided by
+  // stage 1 without the CNN (an exact repeat would be a frozen frame, left to stage 2)
+  const moved = frame.data.slice();
+  moved[0] = (moved[0] as number) ^ 1;
+  const steady = [frame, { ...frame, data: moved }];
 
   it("lets stage 1 decide when it is sure, without running stage 2", async () => {
     const runner = scriptedRunner([0, 0, 1, 0]);

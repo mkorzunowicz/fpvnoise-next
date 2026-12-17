@@ -7,7 +7,15 @@ import type { FrameVerdict } from "../model.js";
 import type { FrameFeatures } from "./features.js";
 
 type FeatureName = keyof FrameFeatures;
-const FEATURE_NAMES: readonly FeatureName[] = ["lumaMean", "lumaStd", "lumaEntropy", "laplacianRatio", "temporalCorrelation"];
+/** Every feature the core computes; a Record, so a new FrameFeatures field cannot be left out. */
+const COMPUTED: Record<FeatureName, true> = {
+  lumaMean: true,
+  lumaStd: true,
+  lumaEntropy: true,
+  laplacianRatio: true,
+  temporalCorrelation: true,
+};
+const FEATURE_NAMES = Object.keys(COMPUTED) as readonly FeatureName[];
 
 export interface Stage1Feature {
   name: FeatureName;

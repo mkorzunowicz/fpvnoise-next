@@ -51,6 +51,11 @@ from one frame to the next while real footage does not.
   (blank if the luma standard deviation is below a small threshold). Otherwise go to stage 2.
   The thresholds come from training and are chosen so that stage 1 alone makes almost no
   mistakes on the validation set.
+- **CLS-15** `done` A frame that is not flat and whose next frame repeats it exactly is **frozen**: it
+  has no correlation, like the last frame of a video, so stage 1 is unsure and stage 2 decides.
+  Some goggles freeze on a frame of static, often under a flat no-signal block, while the signal
+  is lost (ORQA0534, 113-138 s); a correlation of 1 there read as steady footage. Stage 1 neither
+  trains on nor decides frames without a correlation.
 
 ## Stage 2: CNN
 

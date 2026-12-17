@@ -125,6 +125,17 @@ def test_bundle_reproduces_the_fitted_model_and_routes_unsure_frames_to_stage_2(
     assert 0.0 <= p <= 1.0 and not math.isnan(p)
 
 
+def test_frames_without_a_temporal_correlation_are_left_to_stage_2_not_trained_on():
+    # no next frame, or a frozen frame (the next one repeats it exactly): stage 1 never sees them
+    rng = random.Random(2)
+    rows = fake_dataset(rng)
+    frozen = [sample(f"frozen-{i}", "noise", temporalCorrelation=None, laplacianRatio=1.7) for i in range(20)]
+
+    bundle = stage1.train(rows + frozen, version="stage1-test")
+
+    assert bundle["training"]["samples"] == len(data.for_training(rows))
+
+
 def test_cli_writes_the_bundle_and_a_per_device_report(tmp_path):
     rng = random.Random(2)
     rows = (

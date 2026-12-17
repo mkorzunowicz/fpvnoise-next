@@ -17,6 +17,11 @@ _BASE = {"lumaMean": 100.0, "lumaStd": 40.0, "lumaEntropy": 7.0}
 CASES = [
     ("footage", {**_BASE, "laplacianRatio": 0.06, "temporalCorrelation": 0.95}),
     ("bright static", {**_BASE, "lumaStd": 56.1, "laplacianRatio": 1.68, "temporalCorrelation": 0.013}),
+    # Orqa goggles repeat a frame of static under a cyan block when the signal is lost; the core
+    # gives a frame whose next one repeats it exactly no correlation, so stage 2 decides
+    ("frozen static under a no-signal band, for stage 2",
+     {**_BASE, "lumaMean": 148.5, "lumaStd": 68.8, "lumaEntropy": 3.85, "laplacianRatio": 0.42,
+      "temporalCorrelation": None}),
     ("flat screen", {**_BASE, "lumaStd": 0.0, "lumaEntropy": 0.0, "laplacianRatio": 0.0, "temporalCorrelation": 1.0}),
     ("dark screen with faint grain",
      {**_BASE, "lumaMean": 3.0, "lumaStd": 0.05, "lumaEntropy": 0.3, "laplacianRatio": 0.4, "temporalCorrelation": 0.1}),

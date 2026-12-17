@@ -71,6 +71,14 @@ describe("frameFeatures", () => {
     expect(f.temporalCorrelation).toBe(1);
   });
 
+  it("has no temporal correlation when the next frame repeats a picture exactly (a frozen DVR frame)", () => {
+    // Orqa goggles repeat a frame of static while the signal is lost: a correlation of 1 would read as footage
+    const frozen = staticFrame(3);
+
+    expect(frameFeatures(frozen, { ...frozen, data: frozen.data.slice() }).temporalCorrelation).toBeNull();
+    expect(frameFeatures(gradientFrame(0), gradientFrame(1)).temporalCorrelation).not.toBeNull();
+  });
+
   it("has no temporal correlation without a next frame (the last frame of a video)", () => {
     expect(frameFeatures(gradientFrame(0)).temporalCorrelation).toBeNull();
   });
