@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, open, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { HEURISTIC_VERSION, heuristicVerdict, type FrameLabel, type MediaInfo } from "@fpvnoise/core";
 import { createFrameSource, ffmpegTools, type FfmpegTools } from "@fpvnoise/ffmpeg";
@@ -99,11 +100,12 @@ const writeJsonl = (file: string, rows: readonly unknown[]): Promise<void> =>
 const readJsonl = async <T>(file: string): Promise<T[]> =>
   (await readFile(file, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line) as T);
 
+/** --ffmpeg, FPVNOISE_FFMPEG_DIR, or the pinned build `npm run deps -- fetch` puts in .cache/ffmpeg. */
 function findFfmpeg(flag: string | undefined): FfmpegTools {
-  const dir = flag ?? process.env["FPVNOISE_FFMPEG_DIR"];
-  if (!dir) throw new Error("FFmpeg not found: pass --ffmpeg <dir> or set FPVNOISE_FFMPEG_DIR (see README, Development)");
+  const pinned = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../.cache/ffmpeg/bin");
+  const dir = flag ?? process.env["FPVNOISE_FFMPEG_DIR"] ?? pinned;
   const tools = ffmpegTools(dir);
-  if (!existsSync(tools.ffmpeg)) throw new Error(`no ffmpeg in ${dir}`);
+  if (!existsSync(tools.ffmpeg)) throw new Error(`no ffmpeg in ${dir}: run npm run deps -- fetch, pass --ffmpeg <dir> or set FPVNOISE_FFMPEG_DIR`);
   return tools;
 }
 

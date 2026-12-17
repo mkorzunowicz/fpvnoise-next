@@ -1,0 +1,68 @@
+{
+  "repo": "mkorzunowicz/fpvnoise-next",
+  "deps": {
+    "detector": {
+      "tag": "detector-stage1-1_stage2-1",
+      "assets": [
+        {
+          "name": "stage1.json",
+          "sha256": "30a48458bc4c41e0470364fbf5cc86fb96f9c5590f4aad3084830e7f945eaf26"
+        },
+        {
+          "name": "stage2.json",
+          "sha256": "8d05ad12ab13e7c92a0faddf817fe86648589cb50327b97e992009841f9e6473"
+        },
+        {
+          "name": "stage2.onnx",
+          "sha256": "ebbc97faff3ea4399979796e922a779531b750a13a9daa48f5761b01eaeb060a"
+        }
+      ]
+    },
+    "libav": {
+      "tag": "libav-6.9.8.1-1",
+      "assets": [
+        {
+          "name": "libav-fpvnoise.js",
+          "sha256": "be1a18df8b2e4974a24f188f22e93e67ad8308b72e6c412ff088b1ab744fc0d0"
+        },
+        {
+          "name": "libav-fpvnoise.mjs",
+          "sha256": "85489ac94b9b7a7781748fff67bd6929390009e1508b105f55854ab328f6f7bc"
+        },
+        {
+          "name": "libav-6.9.8.1-fpvnoise.wasm.js",
+          "sha256": "e84193c4ecc8a701e0b13b286eb34cd816ee5e5aea8b68354a09932554206d20"
+        },
+        {
+          "name": "libav-6.9.8.1-fpvnoise.wasm.mjs",
+          "sha256": "0b37f782c908725bed1a64d0a34e345c9017b6323c554ee9ba13eed9e669590f"
+        },
+        {
+          "name": "libav-6.9.8.1-fpvnoise.wasm.wasm",
+          "sha256": "fd3282dc4911abc7a53f6b6e8dc176942293a306a9508daab8e6dde8a12f972e"
+        },
+        {
+          "name": "libav.types.d.ts",
+          "sha256": "e940caa791b555b282d8b9e1456ce2b062f60ff2282badbcc82d65b6d535c00b"
+        }
+      ]
+    },
+    "ffmpeg": {
+      "tag": "ffmpeg-9.1-lgpl-1",
+      "assets": [
+        {
+          "name": "ffmpeg-n9.1-latest-win64-lgpl-9.1.zip",
+          "sha256": "66f82dee6e2c33899b096535dbb2f1e942c50b0825325eed183af75cf5ac8338",
+          "platform": "win32-x64",
+          "unpack": true
+        },
+        {
+          "name": "ffmpeg-n9.1-latest-linux64-lgpl-9.1.tar.xz",
+          "sha256": "1021557180b736fe71082294c81996b1027d92f37f8b4ac29e482df3bca326af",
+          "platform": "linux-x64",
+          "unpack": true
+        }
+      ]
+    }
+  }
+}

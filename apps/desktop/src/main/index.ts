@@ -3,7 +3,7 @@
  * handlers. Heavy work goes to the scan worker (docs/agents/electron.md, ADR 0006).
  */
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync, readdirSync } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -45,12 +45,11 @@ async function grant(dirs: string[]): Promise<void> {
 /** FFmpeg and the detector bundle: in resources when packaged, from the dev checkout otherwise. */
 function resourceDirs(): { ffmpeg: string; detector: string } {
   if (app.isPackaged) return { ffmpeg: path.join(process.resourcesPath, "ffmpeg"), detector: path.join(process.resourcesPath, "detector") };
-  const repo = path.resolve(app.getAppPath(), "../..");
-  const cache = path.join(repo, ".cache", "ffmpeg-dl");
-  const build = existsSync(cache) ? readdirSync(cache).find((n) => existsSync(path.join(cache, n, "bin"))) : undefined;
+  // the pinned builds `npm run deps -- fetch` puts in .cache (ADR 0008)
+  const cache = path.resolve(app.getAppPath(), "../..", ".cache");
   return {
-    ffmpeg: process.env["FPVNOISE_FFMPEG_DIR"] ?? (build ? path.join(cache, build, "bin") : ""),
-    detector: process.env["FPVNOISE_DETECTOR_DIR"] ?? path.resolve(repo, "..", "models", "current"),
+    ffmpeg: process.env["FPVNOISE_FFMPEG_DIR"] ?? path.join(cache, "ffmpeg", "bin"),
+    detector: process.env["FPVNOISE_DETECTOR_DIR"] ?? path.join(cache, "detector"),
   };
 }
 

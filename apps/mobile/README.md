@@ -27,8 +27,8 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # Windows, Git 
 npm run android      # from apps/mobile: builds the packages, copies the models, builds and installs
 ```
 
-- The models come from `../models/current` beside the repo, as for the desktop app, or
-  `FPVNOISE_DETECTOR_DIR`. They are copied into `assets/detector` (git-ignored).
+- The detector bundle comes from `.cache/detector` (`npm run deps -- fetch`, pinned in `deps.json`),
+  or `FPVNOISE_DETECTOR_DIR`. It is copied into `assets/detector` (git-ignored).
 - With native code the app is a development build, not Expo Go. After changing Kotlin or
   `app.json`, build again; JavaScript changes reload through Metro (`npm start`).
 - `android/` is generated (`npx expo prebuild`); configure it through `app.json` and `plugins/`.

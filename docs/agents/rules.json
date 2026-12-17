@@ -189,7 +189,8 @@
     },
     { "id": "mark-spec-progress", "label": "Mark how far a spec requirement is built", "when": null },
     { "id": "amend-adr", "label": "Amend or supersede an ADR", "when": null },
-    { "id": "hold-lock", "label": "Write code that runs under a promise-queue lock", "when": null }
+    { "id": "hold-lock", "label": "Write code that runs under a promise-queue lock", "when": null },
+    { "id": "edit-licenses-page", "label": "Edit the web app's licences page", "when": null }
   ],
   "rules": [
     {
@@ -646,7 +647,8 @@
       "evidence": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair.",
       "check": null,
       "votes": [
-        { "ts": 1797161776729, "category": "checks", "note": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair." }
+        { "ts": 1797161776729, "category": "checks", "note": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair." },
+        { "ts": 1797544401479, "category": "skipped-rule", "note": "Tried a python heredoc to rewrite a multi-line block in tools/deps/src/fetch.ts; python was not on the shell's PATH, so nothing broke, then the Edit tool did it. The rule has no check, so the gate never fired." }
       ]
     },
     {
@@ -756,6 +758,22 @@
       "check": null,
       "votes": [
         { "ts": 1797282320497, "category": "standards", "note": "libav.ts demuxer() ran under the exclusive() lock and called probe(), which queues on the same lock: stream() on an unprobed video hung forever. Code review found it; a PA-02 test now covers it." }
+      ]
+    },
+    {
+      "id": "licenses-from-bundle",
+      "kind": "guide",
+      "level": "prose",
+      "status": "proposed",
+      "title": "List what the built bundle contains on the licences page (transitive packages and the wasm's third-party code), not only the direct dependencies",
+      "situation": "edit-licenses-page",
+      "target": "apps/web/README.md",
+      "source": "Proposed by an agent",
+      "evidence": "licenses.html listed only the direct dependencies; review found guid-typescript (ISC) in the worker bundle and Protocol Buffers/FlatBuffers inside ONNX Runtime's wasm, plus licence texts linked instead of shipped. Fixed in a second commit.",
+      "whyProse": "Telling which packages and native libraries end up in dist needs the bundle's module list and ONNX Runtime's notices; licenses.test.ts checks the pinned tags and linked files, not completeness. A rollup-plugin-license step could make it a check.",
+      "check": null,
+      "votes": [
+        { "ts": 1797546115993, "category": "checks", "note": "licenses.html listed only the direct dependencies; review found guid-typescript (ISC) in the worker bundle and Protocol Buffers/FlatBuffers inside ONNX Runtime's wasm, plus licence texts linked instead of shipped. Fixed in a second commit." }
       ]
     }
   ]

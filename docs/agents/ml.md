@@ -38,7 +38,15 @@ phase 2; until `tools/training/` exists, the dataset and eval set below are the 
 
 ## Artifacts and data
 - `.onnx` files, datasets and frames stay out of git (`.gitignore` covers `*.onnx`,
-  `datasets/`). Models ship as release assets with a SHA-256 in a checked-in manifest.
+  `datasets/`). A trained bundle reaches the apps only as a release pinned in `deps.json`
+  (ADR 0008); `../models/<version>/` is the training workspace. Release it under the tag
+  `detector-<detectorVersion>` with `+` written `_`, its reports offered as the model card:
+
+  ```sh
+  npm run deps -- release detector --tag detector-stage1-2_stage2-1 --notes-file notes.md \
+    --offer <stage1 dir>/stage1-report.md --offer <stage2 dir>/stage2-report.md \
+    <stage1 dir>/stage1.json <stage2 dir>/stage2.json <stage2 dir>/stage2.onnx
+  ```
 - Pretrained weights need a licence that allows redistribution in an MIT project (DS-08); record
   source and licence in the model card. "Downloads the latest" is not allowed.
 - Seeds fixed and logged for training and for the dataset split.

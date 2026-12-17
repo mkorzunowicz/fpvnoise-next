@@ -1,0 +1,50 @@
+# Builds the web app and publishes it to GitHub Pages (apps/web/README.md › Deploy).
+name: Deploy the web app to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# one deployment at a time; a newer push waits rather than cancelling one already deploying
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # the web build needs neither Electron's binary nor the native FFmpeg
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fetch the detector bundle and libav.js pinned in deps.json
+        run: npm run deps -- fetch detector libav
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Build the web app under the Pages path
+        run: npm run build --workspace @fpvnoise/web -- --base=${{ steps.pages.outputs.base_path }}/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
