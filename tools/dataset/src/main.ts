@@ -6,6 +6,8 @@
  *   review        rebuild review.html from samples.jsonl
  *   apply-review  fold corrections exported from review.html into samples.jsonl
  *   set-split     move whole videos to another split (train, val, test)
+ *   features      recompute every sample's stage 1 features from its saved frames
+ *   add-frames    add frames of one recording with a label chosen by hand (hard examples)
  *
  * Source videos are only read, never written (AGENTS.md tripwire).
  */
@@ -14,10 +16,10 @@ import { existsSync } from "node:fs";
 import { mkdir, open, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { HEURISTIC_VERSION, type FrameLabel, type MediaInfo } from "@fpvnoise/core";
+import { HEURISTIC_VERSION, heuristicVerdict, type FrameLabel, type MediaInfo } from "@fpvnoise/core";
 import { createFrameSource, ffmpegTools, type FfmpegTools } from "@fpvnoise/ffmpeg";
 import { densePass, widthAt, type DensePair } from "./dense.js";
-import { extractSample } from "./extract.js";
+import { extractSample, featuresOfSample } from "./extract.js";
 import { assignSplits, pickSamples, rangesFromVerdicts, SOURCE_HARDWARE, sourceOf, type LabelRange, type SourceKind, type Split } from "./plan.js";
 import { parseCorrections, reviewPage, type ReviewTile } from "./review.js";
 
@@ -105,6 +107,13 @@ function findFfmpeg(flag: string | undefined): FfmpegTools {
   return tools;
 }
 
+/** A recording's dataset id and device, from its path in the archive. */
+function videoOf(rel: string, abs: string, media: MediaInfo): Video {
+  const device = `${sourceOf(path.basename(rel))}-${media.height}p`;
+  const stem = path.basename(rel).replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_");
+  return { rel, abs, media, device, id: `${device}-${stem}-${sha(rel).slice(0, 6)}` };
+}
+
 async function selectVideos(tools: FfmpegTools, archive: string, perDevice: number): Promise<Video[]> {
   const names = (await readdir(archive, { recursive: true })).map(String);
   const candidates = names
@@ -127,12 +136,11 @@ async function selectVideos(tools: FfmpegTools, archive: string, perDevice: numb
   const byDevice = new Map<string, Video[]>();
   for (const p of probed) {
     if (!p || p.media.durationMs < MIN_DURATION_MS) continue;
-    const device = `${sourceOf(path.basename(p.rel))}-${p.media.height}p`;
-    const list = byDevice.get(device) ?? [];
+    const video = videoOf(p.rel, p.abs, p.media);
+    const list = byDevice.get(video.device) ?? [];
     if (list.length >= perDevice) continue;
-    const stem = path.basename(p.rel).replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_");
-    list.push({ ...p, device, id: `${device}-${stem}-${sha(p.rel).slice(0, 6)}` });
-    byDevice.set(device, list);
+    list.push(video);
+    byDevice.set(video.device, list);
   }
   for (const [device, list] of byDevice) log(`  ${device}: ${list.length} videos`);
   return [...byDevice.values()].flat();
@@ -368,21 +376,145 @@ async function setSplit(args: string[]): Promise<void> {
   if (unknown.length) throw new Error(`no such video in ${videosFile}: ${unknown.join(", ")}`);
 
   // the split lives in three places; change all of them, each through a temp file
-  const replace = async (file: string, text: string): Promise<void> => {
-    await writeFile(`${file}.tmp`, text);
-    await rename(`${file}.tmp`, file);
-  };
   for (const id of positionals) {
     const labelFile = path.join(out, "labels", `${id}.json`);
     const label = JSON.parse(await readFile(labelFile, "utf8")) as { split: Split };
-    await replace(labelFile, `${JSON.stringify({ ...label, split }, null, 2)}\n`);
+    await replaceFile(labelFile, `${JSON.stringify({ ...label, split }, null, 2)}\n`);
     const samplesFile = path.join(out, "samples", `${id}.jsonl`);
     const rows = (await readJsonl<SampleRecord>(samplesFile)).map((r) => ({ ...r, split }));
-    await replace(samplesFile, rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : ""));
+    await replaceFile(samplesFile, rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : ""));
     log(`  ${id}: ${entries.find((e) => e.id === id)?.split} -> ${split}`);
   }
   const moved = new Set(positionals);
-  await replace(videosFile, `${JSON.stringify(entries.map((e) => (moved.has(e.id) ? { ...e, split } : e)), null, 2)}\n`);
+  await replaceFile(videosFile, `${JSON.stringify(entries.map((e) => (moved.has(e.id) ? { ...e, split } : e)), null, 2)}\n`);
+  await writeOutputs(out, await collectSamples(out));
+}
+
+/** Writes through a temp file, so an interrupted run leaves the old file whole. */
+async function replaceFile(file: string, text: string): Promise<void> {
+  await writeFile(`${file}.tmp`, text);
+  await rename(`${file}.tmp`, file);
+}
+
+const jsonl = (rows: readonly unknown[]): string => rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : "");
+
+/** Recomputes every sample's stage 1 features from its saved frames, after the core's features change. */
+async function features(args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { out: { type: "string" }, ffmpeg: { type: "string" } } });
+  if (!values.out) throw new Error("usage: features --out <dir> [--ffmpeg <dir>]");
+  const tools = findFfmpeg(values.ffmpeg);
+  const out = values.out;
+  const dir = path.join(out, "samples");
+  let changed = 0;
+  let count = 0;
+  for (const file of (await readdir(dir)).filter((f) => f.endsWith(".jsonl")).sort()) {
+    const rows = await readJsonl<SampleRecord>(path.join(dir, file));
+    const recomputed = await pool(rows, 8, (row) => featuresOfSample(tools, [path.join(out, row.frames[0]), path.join(out, row.frames[1])]));
+    const updated = rows.map((row, i) => {
+      const next = recomputed[i] as DensePair["features"];
+      if (JSON.stringify(next) !== JSON.stringify(row.features)) changed += 1;
+      return { ...row, features: next };
+    });
+    count += rows.length;
+    await replaceFile(path.join(dir, file), jsonl(updated));
+  }
+  log(`recomputed the features of ${count} samples; ${changed} changed`);
+  await writeOutputs(out, await collectSamples(out));
+}
+
+const LABELS: readonly FrameLabel[] = ["clean", "breakup", "noise", "blank"];
+
+/**
+ * Adds frames of one recording with a label a person chose: hard examples the pre-labelling would
+ * not pick. The video joins the dataset in the given split, or must already be in it (DS-04).
+ */
+async function addFrames(args: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      archive: { type: "string" },
+      out: { type: "string" },
+      video: { type: "string" },
+      split: { type: "string" },
+      label: { type: "string" },
+      at: { type: "string" },
+      ffmpeg: { type: "string" },
+    },
+  });
+  const split = values.split as Split | undefined;
+  const label = values.label as FrameLabel | undefined;
+  const times = (values.at ?? "").split(",").filter(Boolean).map(Number);
+  if (!values.archive || !values.out || !values.video || !split || !SPLITS.includes(split) || !label || !LABELS.includes(label) || times.length === 0 || times.some((t) => !Number.isInteger(t) || t < 0)) {
+    throw new Error(
+      "usage: add-frames --archive <dir> --out <dir> --video <path in archive> --split <train|val|test> " +
+        "--label <clean|breakup|noise|blank> --at <ms>,<ms>,... [--ffmpeg <dir>]",
+    );
+  }
+  const tools = findFfmpeg(values.ffmpeg);
+  const out = values.out;
+  const rel = toPosix(values.video);
+  if (sourceOf(path.basename(rel)) === null) throw new Error(`${rel} is not a DVR recording the dataset knows`);
+  const abs = path.join(path.resolve(values.archive), rel);
+  const video = videoOf(rel, abs, await createFrameSource(tools).probe(abs));
+
+  const videosFile = path.join(out, "videos.json");
+  const entries = existsSync(videosFile) ? (JSON.parse(await readFile(videosFile, "utf8")) as VideoEntry[]) : [];
+  const known = entries.find((e) => e.video === rel);
+  if (known && known.split !== split) throw new Error(`${rel} is in ${known.split}; splits are by video (DS-04), use set-split`);
+  if (!known) {
+    entries.push({ id: video.id, video: rel, device: video.device, split, media: video.media });
+    await replaceFile(videosFile, `${JSON.stringify(entries, null, 2)}\n`);
+  }
+  const labelFile = path.join(out, "labels", `${video.id}.json`);
+  if (!existsSync(labelFile)) {
+    // no time ranges: only the frames below are labelled, and the label file marks the video done for extract
+    await writeJson(labelFile, {
+      video: rel,
+      fingerprint: await fingerprint(abs),
+      durationMs: video.media.durationMs,
+      device: video.device,
+      split,
+      media: video.media,
+      prelabel: { by: "hand", reviewed: true },
+      ranges: [],
+    });
+  }
+
+  const frameDir = path.join(out, "frames", video.id);
+  await mkdir(frameDir, { recursive: true });
+  const added = await pool(times, 4, async (timeMs): Promise<SampleRecord> => {
+    const base = String(timeMs).padStart(7, "0");
+    const files = { framePattern: path.join(frameDir, `${base}_%d.png`), thumb: path.join(frameDir, `${base}_thumb.jpg`) };
+    await extractSample(tools, abs, timeMs, files, { width: widthAt(video.media, FRAME_HEIGHT), height: FRAME_HEIGHT, thumbHeight: THUMB_HEIGHT });
+    const inDataset = (file: string): string => `frames/${video.id}/${file}`;
+    const frames: [string, string] = [inDataset(`${base}_1.png`), inDataset(`${base}_2.png`)];
+    const features = await featuresOfSample(tools, [path.join(out, frames[0]), path.join(out, frames[1])]);
+    const heuristic = heuristicVerdict(features);
+    return {
+      id: `${video.id}@${timeMs}`,
+      videoId: video.id,
+      video: rel,
+      device: video.device,
+      split,
+      timeMs,
+      label,
+      prelabel: heuristic.label,
+      reason: "added by hand",
+      pNoise: Math.round(heuristic.pNoise * 1000) / 1000,
+      boundaryMs: null,
+      features,
+      frames,
+      thumb: inDataset(`${base}_thumb.jpg`),
+      reviewed: true,
+    };
+  });
+
+  const samplesFile = path.join(out, "samples", `${video.id}.jsonl`);
+  const existing = existsSync(samplesFile) ? await readJsonl<SampleRecord>(samplesFile) : [];
+  const addedIds = new Set(added.map((s) => s.id));
+  const merged = [...existing.filter((s) => !addedIds.has(s.id)), ...added].sort((a, b) => a.timeMs - b.timeMs);
+  await replaceFile(samplesFile, jsonl(merged));
+  log(`${video.id}: added ${added.length} ${label} frames to ${split}`);
   await writeOutputs(out, await collectSamples(out));
 }
 
@@ -391,10 +523,17 @@ function log(line: string): void {
 }
 
 const [command, ...rest] = process.argv.slice(2);
-const commands: Record<string, (args: string[]) => Promise<void>> = { extract, review, "apply-review": applyReview, "set-split": setSplit };
+const commands: Record<string, (args: string[]) => Promise<void>> = {
+  extract,
+  review,
+  "apply-review": applyReview,
+  "set-split": setSplit,
+  features,
+  "add-frames": addFrames,
+};
 const run = command ? commands[command] : undefined;
 if (!run) {
-  process.stderr.write("usage: fpvnoise-dataset <extract|review|apply-review|set-split> [options]\n");
+  process.stderr.write("usage: fpvnoise-dataset <extract|review|apply-review|set-split|features|add-frames> [options]\n");
   process.exitCode = 2;
 } else {
   run(rest).catch((e: unknown) => {

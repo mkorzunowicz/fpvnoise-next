@@ -11,7 +11,15 @@ npm run dataset -- extract --archive /path/to/footage --out /path/to/datasets/v0
 npm run dataset -- apply-review --out /path/to/datasets/v0 --corrections ~/Downloads/corrections.json
 npm run dataset -- review --out /path/to/datasets/v0   # rebuild review.html and samples.jsonl
 npm run dataset -- set-split --out /path/to/datasets/v0 --split test <videoId>...   # move whole videos between splits
+npm run dataset -- features --out /path/to/datasets/v1   # recompute every sample's features after the core's change
+# hard examples: frames of one recording with a label you chose by eye, in that video's split
+npm run dataset -- add-frames --archive /path/to/footage --out /path/to/datasets/v1 \
+  --video "beta75x/20200930 - igow2 week 9 scavenger hunt/ORQA0534.MP4" --split train --label noise --at 113000,114000
 ```
+
+Change a dataset whose scores are already reported by copying it first (`v0` to `v1`): the models
+trained on `v0` can then still be rebuilt and compared. `features` reads the saved PNGs, which are
+lossless, so it gives exactly what the core computes on the same frames.
 
 On Windows, npm mangles a path with spaces or brackets (`corrections (2).json`): rename the file, or
 run `node tools/dataset/dist/main.js ...` directly after `npm run build`.
