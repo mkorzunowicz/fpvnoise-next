@@ -225,7 +225,10 @@
           "piped": true
         }
       },
-      "instead": "run the check unpiped, or start the line with set -o pipefail, so its exit code is its own"
+      "instead": "run the check unpiped, or start the line with set -o pipefail, so its exit code is its own",
+      "votes": [
+        { "ts": 1797537868023, "category": "skipped-rule", "note": "Piped a vitest run into tail to shorten its output; the jit gate refused it and the retry used set -o pipefail. Working as intended at jit; too few sessions since the raise to judge enforced." }
+      ]
     },
     {
       "id": "no-secret-reads",
@@ -394,7 +397,10 @@
         "before": {
           "skill": "code-review"
         }
-      }
+      },
+      "votes": [
+        { "ts": 1797537868654, "category": "checks", "note": "Fired on gh pr list (only asking whether PRs are open): the recorded verb is 'gh pr' for every subcommand, so ^gh pr$ cannot tell list from create. Fix upstream in als: keep gh pr's subcommand in the verb, then narrow the trigger to ^gh pr create$." }
+      ]
     },
     {
       "id": "write-for-agents",
