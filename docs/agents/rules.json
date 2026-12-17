@@ -151,12 +151,26 @@
     {
       "id": "ffmpeg-change",
       "label": "Bundle or call FFmpeg differently",
-      "when": null
+      "when": {
+        "tools": [
+          "Edit",
+          "Write",
+          "MultiEdit"
+        ],
+        "file": "^(packages/ffmpeg/src/(run|recipes|encoders)\\.ts$|tools/libav-build/)"
+      }
     },
     {
       "id": "video-file-write",
       "label": "Write, move or delete video files",
-      "when": null
+      "when": {
+        "tools": [
+          "Edit",
+          "Write",
+          "MultiEdit"
+        ],
+        "file": "^(packages/ffmpeg/src|apps/web/src/engine|apps/mobile/src/adapters)/cutter\\.ts$"
+      }
     },
     {
       "id": "fit-model",
@@ -426,6 +440,7 @@
       "situation": "visible-ui-change",
       "target": ".claude/skills/html/SKILL.md",
       "source": "AGENTS.md › Tripwires",
+      "followedMeans": "Unmeasured: a .tsx edit is too broad a trigger (fixes that restore the intended look are exempt), so only the html skill's use is counted.",
       "check": null
     },
     {
@@ -438,6 +453,7 @@
       "situation": "new-module",
       "target": ".claude/skills/codebase-design/SKILL.md",
       "source": "AGENTS.md › Tripwires",
+      "followedMeans": "Unmeasured: the facts do not tell a new file from an edit, and the note is in the reply, which is not recorded.",
       "check": null
     },
     {
@@ -450,6 +466,7 @@
       "situation": "core-needs-platform",
       "target": "docs/agents/typescript.md",
       "source": "AGENTS.md › Tripwires",
+      "followedMeans": "Unmeasured: a breach is a platform import inside packages/core, which is file content the facts never hold; an import lint rule would see it. Reading the guide before core edits is read-typescript-guide.",
       "check": null
     },
     {
@@ -462,6 +479,7 @@
       "situation": "detector-change",
       "target": "docs/agents/ml.md",
       "source": "AGENTS.md › Tripwires",
+      "followedMeans": "Unmeasured: the eval numbers and the detectorVersion bump are in the reply and the file content, not in the facts; classifier edits also cover refactors that change no output. Reading ml.md first is read-ml-guide.",
       "check": null
     },
     {
@@ -470,11 +488,19 @@
       "short": "LGPL FFmpeg",
       "level": "prose",
       "status": "active",
-      "title": "Use only an LGPL FFmpeg build, as a separate process",
+      "title": "Use only an LGPL FFmpeg build: a separate process on desktop, the libav-build wasm on the web",
       "situation": "ffmpeg-change",
       "target": "docs/adr/0004-license-mit-with-lgpl-ffmpeg.md",
       "source": "AGENTS.md › Tripwires",
-      "check": null
+      "followedMeans": "ADR 0004 was read in the session before the first edit to how FFmpeg is spawned, its flag sets or the libav build.",
+      "check": {
+        "before": {
+          "tools": [
+            "Read"
+          ],
+          "file": "docs/adr/0004-[^/]*\\.md$"
+        }
+      }
     },
     {
       "id": "sources-untouched",
@@ -486,7 +512,15 @@
       "situation": "video-file-write",
       "target": "docs/specs/06-output.md",
       "source": "AGENTS.md › Tripwires",
-      "check": null
+      "followedMeans": "The output spec was read in the session before the first edit to a cutter.",
+      "check": {
+        "before": {
+          "tools": [
+            "Read"
+          ],
+          "file": "docs/specs/06-output\\.md$"
+        }
+      }
     },
     {
       "id": "class-counts-before-fit",
