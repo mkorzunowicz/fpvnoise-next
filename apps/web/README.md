@@ -57,6 +57,13 @@ on the same files. WebCodecs parts are checked in Chrome. Gotchas are in
 
 ## Licence
 
-The libav.js build is LGPL and served as its own files, so it can be replaced. A release must offer
-its source (`.cache/libav/source/`), as the desktop app does for FFmpeg
-([ADR 0004](../../docs/adr/0004-license-mit-with-lgpl-ffmpeg.md)).
+The libav.js build is LGPL and served as its own files, so it can be replaced. Its source is offered
+on its release (`libav-6.9.8.1-1`, ADR 0008), and `public/licenses.html` names it and links there
+([ADR 0004](../../docs/adr/0004-license-mit-with-lgpl-ffmpeg.md)): update the page when `deps.json`
+pins another libav.js or a dependency of the bundle changes.
+
+## Deploy
+
+`.github/workflows/pages.yml` builds the site with `--base=/fpvnoise-next/` and publishes it to
+GitHub Pages on every push to `main` (or by hand from the Actions tab):
+https://mkorzunowicz.github.io/fpvnoise-next/
