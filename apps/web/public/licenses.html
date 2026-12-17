@@ -18,15 +18,16 @@
       fpvnoise is free software under the MIT licence:
       <a href="https://github.com/mkorzunowicz/fpvnoise-next">source code</a>,
       <a href="https://github.com/mkorzunowicz/fpvnoise-next/blob/main/LICENSE">licence text</a>.
-      It includes the detector bundle (its trained weights), released with it.
+      Its detector bundle (the trained weights) is released with it, in
+      <a href="https://github.com/mkorzunowicz/fpvnoise-next/releases/tag/detector-stage1-1_stage2-1">detector-stage1-1_stage2-1</a>.
     </p>
 
     <h2>FFmpeg (LGPL)</h2>
     <p>
       This app reads and writes video files with <a href="https://ffmpeg.org">FFmpeg</a> 8.1, licensed under the
-      <a href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html">GNU Lesser General Public License, version 2.1
-      or later</a>, compiled to WebAssembly with <a href="https://github.com/Yahweasel/libav.js">libav.js</a>
-      6.9.8.1 (0BSD). It is built without GPL parts and without encoders, and it is loaded as its own files
+      GNU Lesser General Public License, version 2.1 or later (<a href="licenses/LGPL-2.1.txt">full text</a>),
+      compiled to WebAssembly with <a href="https://github.com/Yahweasel/libav.js">libav.js</a> 6.9.8.1 (0BSD).
+      It is built without GPL parts and without encoders, and it is loaded as its own files
       (<code>libav/</code> beside this page), so you can replace it with a build of your own.
     </p>
     <p>
@@ -36,16 +37,22 @@
       source. The build recipe is <a href="https://github.com/mkorzunowicz/fpvnoise-next/tree/main/tools/libav-build">tools/libav-build</a>.
     </p>
 
-    <h2>Other components (MIT)</h2>
+    <h2>Other components</h2>
     <ul>
-      <li><a href="https://github.com/microsoft/onnxruntime">ONNX Runtime Web</a> 1.31.1, which runs the detector's neural network. Copyright Microsoft Corporation.</li>
-      <li><a href="https://github.com/facebook/react">React and React DOM</a> 19.3.0, and scheduler 0.28.0. Copyright Meta Platforms, Inc. and affiliates.</li>
+      <li>
+        <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime Web</a> 1.31.1, which runs the detector's
+        neural network: MIT (<a href="licenses/onnxruntime-LICENSE.txt">licence</a>). Its WebAssembly build
+        includes third-party code (Protocol Buffers, FlatBuffers and others) under their own licences:
+        <a href="licenses/onnxruntime-ThirdPartyNotices.txt">third-party notices</a>.
+      </li>
+      <li>
+        <a href="https://github.com/facebook/react">React and React DOM</a> 19.3.0, and scheduler 0.28.0: MIT
+        (<a href="licenses/react-LICENSE.txt">licence</a>, the same text for all three).
+      </li>
+      <li>
+        <a href="https://github.com/NicolasDeveloper/guid-typescript">guid-typescript</a> 1.0.9, used by ONNX
+        Runtime Web: ISC (<a href="licenses/guid-typescript-LICENSE.txt">licence</a>).
+      </li>
     </ul>
-    <p>
-      The MIT licence: permission is granted, free of charge, to deal in the software without restriction,
-      provided the copyright notice and this permission notice are included in copies; the software is
-      provided "as is", without warranty of any kind. Full text:
-      <a href="https://opensource.org/license/mit">opensource.org/license/mit</a>.
-    </p>
   </body>
 </html>

@@ -31,8 +31,6 @@ jobs:
       - run: npm ci
       - name: Fetch the detector bundle and libav.js pinned in deps.json
         run: npm run deps -- fetch detector libav
-        env:
-          GH_TOKEN: ${{ github.token }}
       - id: pages
         uses: actions/configure-pages@v5
       - name: Build the web app under the Pages path
