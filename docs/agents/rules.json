@@ -187,10 +187,44 @@
       "label": "Write or change a fake port for tests",
       "when": null
     },
-    { "id": "mark-spec-progress", "label": "Mark how far a spec requirement is built", "when": null },
-    { "id": "amend-adr", "label": "Amend or supersede an ADR", "when": null },
-    { "id": "hold-lock", "label": "Write code that runs under a promise-queue lock", "when": null },
-    { "id": "edit-licenses-page", "label": "Edit the web app's licences page", "when": null }
+    {
+      "id": "mark-spec-progress",
+      "label": "Mark how far a spec requirement is built",
+      "when": {
+        "tools": [
+          "Edit",
+          "Write",
+          "MultiEdit"
+        ],
+        "file": "^docs/specs/\\d\\d-[^/]*\\.md$"
+      }
+    },
+    {
+      "id": "amend-adr",
+      "label": "Amend or supersede an ADR",
+      "when": null
+    },
+    {
+      "id": "hold-lock",
+      "label": "Write code that runs under a promise-queue lock",
+      "when": null
+    },
+    {
+      "id": "edit-licenses-page",
+      "label": "Edit the web app's licences page",
+      "when": null
+    },
+    {
+      "id": "shell-edit",
+      "label": "Edit a file with sed or perl",
+      "when": {
+        "tools": [
+          "Bash",
+          "PowerShell"
+        ],
+        "cmd": "^(sed|perl)$"
+      }
+    }
   ],
   "rules": [
     {
@@ -228,7 +262,11 @@
       },
       "instead": "run the check unpiped, or start the line with set -o pipefail, so its exit code is its own",
       "votes": [
-        { "ts": 1797537868023, "category": "skipped-rule", "note": "Piped a vitest run into tail to shorten its output; the jit gate refused it and the retry used set -o pipefail. Working as intended at jit; too few sessions since the raise to judge enforced." }
+        {
+          "ts": 1797537868023,
+          "category": "skipped-rule",
+          "note": "Piped a vitest run into tail to shorten its output; the jit gate refused it and the retry used set -o pipefail. Working as intended at jit; too few sessions since the raise to judge enforced."
+        }
       ]
     },
     {
@@ -264,7 +302,11 @@
         }
       },
       "votes": [
-        { "ts": 1797282309550, "category": "skipped-rule", "note": "Web app: files.ts and rgbxToRgb were written before their tests went red; the rule is jit and was skipped anyway, so it is a candidate for enforced." }
+        {
+          "ts": 1797282309550,
+          "category": "skipped-rule",
+          "note": "Web app: files.ts and rgbxToRgb were written before their tests went red; the rule is jit and was skipped anyway, so it is a candidate for enforced."
+        }
       ]
     },
     {
@@ -307,8 +349,16 @@
         }
       },
       "votes": [
-        { "ts": 1797161783934, "category": "checks", "note": "A library-store test of 'a refused link changes nothing' passed against the bug: getSnapshot() is cached until changed() runs, and a throwing call never runs it. Also: decideJoin built display text in core, which typescript.md forbids; the review caught it." },
-        { "ts": 1797265932372, "category": "skipped-rule", "note": "Read only the first 40 lines of typescript.md before the mobile adapters, missing its error rule (Error subclasses naming the video and time) and the exhaustive-switch rule; review caught both." }
+        {
+          "ts": 1797161783934,
+          "category": "checks",
+          "note": "A library-store test of 'a refused link changes nothing' passed against the bug: getSnapshot() is cached until changed() runs, and a throwing call never runs it. Also: decideJoin built display text in core, which typescript.md forbids; the review caught it."
+        },
+        {
+          "ts": 1797265932372,
+          "category": "skipped-rule",
+          "note": "Read only the first 40 lines of typescript.md before the mobile adapters, missing its error rule (Error subclasses naming the video and time) and the exhaustive-switch rule; review caught both."
+        }
       ]
     },
     {
@@ -359,8 +409,16 @@
           "ts": 1797115479886,
           "note": "Second millisecond-rounding bug: keyframe times were Math.round'ed, so -ss landed 0.05 ms before the keyframe and FFmpeg cut from the previous one; media.md should say to round seek times toward the frame (keyframes up, last-frame requests down), never to the nearest"
         },
-        { "ts": 1797158396329, "category": "checks", "note": "Batched framesAt passed every constant-rate fixture but gave wrong pixels on real variable-rate DVR files (FFmpeg's default constant-rate output dropped and duplicated frames); my first comparison checked times only. media.md now says to keep -fps_mode passthrough and compare pixels against a reference decode; the adapter tests gained a VFR fixture." },
-        { "ts": 1797265931457, "category": "skipped-rule", "note": "Wrote the Android frame source (Kotlin, apps/mobile/modules) without reading media.md: it compared raw microseconds while reporting rounded ms and counted from the first video frame, not the container start, unlike the desktop adapter; review caught it. The gate's edit-adapters situation did not fire on a .kt file under apps/mobile/modules." }
+        {
+          "ts": 1797158396329,
+          "category": "checks",
+          "note": "Batched framesAt passed every constant-rate fixture but gave wrong pixels on real variable-rate DVR files (FFmpeg's default constant-rate output dropped and duplicated frames); my first comparison checked times only. media.md now says to keep -fps_mode passthrough and compare pixels against a reference decode; the adapter tests gained a VFR fixture."
+        },
+        {
+          "ts": 1797265931457,
+          "category": "skipped-rule",
+          "note": "Wrote the Android frame source (Kotlin, apps/mobile/modules) without reading media.md: it compared raw microseconds while reporting rounded ms and counted from the first video frame, not the container start, unlike the desktop adapter; review caught it. The gate's edit-adapters situation did not fire on a .kt file under apps/mobile/modules."
+        }
       ]
     },
     {
@@ -400,7 +458,11 @@
         }
       },
       "votes": [
-        { "ts": 1797537868654, "category": "checks", "note": "Fired on gh pr list (only asking whether PRs are open): the recorded verb is 'gh pr' for every subcommand, so ^gh pr$ cannot tell list from create. Fix upstream in als: keep gh pr's subcommand in the verb, then narrow the trigger to ^gh pr create$." }
+        {
+          "ts": 1797537868654,
+          "category": "checks",
+          "note": "Fired on gh pr list (only asking whether PRs are open): the recorded verb is 'gh pr' for every subcommand, so ^gh pr$ cannot tell list from create. Fix upstream in als: keep gh pr's subcommand in the verb, then narrow the trigger to ^gh pr create$."
+        }
       ]
     },
     {
@@ -569,7 +631,7 @@
       "id": "fakes-as-strict",
       "kind": "guide",
       "level": "prose",
-      "status": "proposed",
+      "status": "active", "acceptedAt": 1797573700973,
       "title": "Make a fake port reject what its real adapter rejects",
       "situation": "write-fake",
       "target": "docs/agents/typescript.md",
@@ -585,40 +647,83 @@
           "ts": 1797116280051,
           "note": "Again: fakeVideo returns the first frame at or after a time, the FFmpeg source on AVI returned the frame before, and bisect looped forever on a real file with all tests green"
         },
-        { "ts": 1797284649547, "category": "checks", "note": "files.test.ts's in-memory KeyValue handed every registry the same Map, which IndexedDB never does, so the page/worker stale-roots bug passed its test until the fake copied on get and set." }
-      ]
+        {
+          "ts": 1797284649547,
+          "category": "checks",
+          "note": "files.test.ts's in-memory KeyValue handed every registry the same Map, which IndexedDB never does, so the page/worker stale-roots bug passed its test until the fake copied on get and set."
+        }
+      ],
+      "short": "Strict fakes",
+      "followedMeans": "Unmeasured: a fake port lives in any test file and is file content, which the facts never hold; the guide section in typescript.md is read through read-typescript-guide."
     },
     {
       "id": "effect-block-body",
       "kind": "tripwire",
       "level": "enforced",
-      "status": "proposed",
+      "status": "active", "acceptedAt": 1797573701464,
       "title": "Give every React effect a block body",
       "situation": "edit-desktop",
-      "target": "apps/desktop/src/renderer",
+      "target": "packages/app-ui/src/effects.test.ts",
       "source": "Proposed by an agent",
       "evidence": "useEffect(() => el.scrollIntoView(...)) returned scrollIntoView's Promise in Electron's Chromium; React called it as a cleanup and threw 'destroy_ is not a function' on re-render. Typecheck passed because EffectCallback accepts the value; a source check for 'useEffect(() =>' without '{' would catch it.",
       "check": null,
       "votes": [
-        { "ts": 1797119864399, "category": "checks", "note": "useEffect(() => el.scrollIntoView(...)) returned scrollIntoView's Promise in Electron's Chromium; React called it as a cleanup and threw 'destroy_ is not a function' on re-render. Typecheck passed because EffectCallback accepts the value; a source check for 'useEffect(() =>' without '{' would catch it." },
-        { "ts": 1797121378730, "category": "checks", "note": "A second pattern for the same renderer source check: the Flights panel, top bar and library list each called planOutput with their own options (no name pattern, no re-encode extension), so the panel promised PICT0047_1.AVI while save wrote 'flight 1 PICT0047.mp4'. The check should also refuse planOutput imports in renderer code; the store's plan() is the one source." }
-      ]
+        {
+          "ts": 1797119864399,
+          "category": "checks",
+          "note": "useEffect(() => el.scrollIntoView(...)) returned scrollIntoView's Promise in Electron's Chromium; React called it as a cleanup and threw 'destroy_ is not a function' on re-render. Typecheck passed because EffectCallback accepts the value; a source check for 'useEffect(() =>' without '{' would catch it."
+        },
+        {
+          "ts": 1797121378730,
+          "category": "checks",
+          "note": "A second pattern for the same renderer source check: the Flights panel, top bar and library list each called planOutput with their own options (no name pattern, no re-encode extension), so the panel promised PICT0047_1.AVI while save wrote 'flight 1 PICT0047.mp4'. The check should also refuse planOutput imports in renderer code; the store's plan() is the one source."
+        }
+      ],
+      "short": "Effect block body",
+      "followedMeans": "Enforced by packages/app-ui/src/effects.test.ts, which fails on an arrow effect without a block body in any .tsx of the apps; the gate cannot see file content."
     },
     {
       "id": "spec-marks-by-behaviour",
       "kind": "guide",
       "level": "jit",
-      "status": "proposed",
+      "status": "active", "acceptedAt": 1797573701945,
       "title": "Find a requirement's code by its behaviour and components before marking it partial or todo",
       "situation": "mark-spec-progress",
       "target": "docs/specs/00-overview.md",
       "source": "Proposed by an agent",
       "evidence": "Marked LIB-08 'the app does not show thumbnails' after grepping for 'thumbnail'; the Batch view showed them through a Thumb component. The mark is read as truth, so a wrong todo sends the next agent to rebuild what exists.",
-      "check": null,
+      "check": {
+        "before": {
+          "any": [
+            {
+              "tools": [
+                "Read"
+              ],
+              "file": "^(packages|apps)/"
+            },
+            {
+              "tools": [
+                "Grep",
+                "Glob"
+              ]
+            }
+          ]
+        }
+      },
       "votes": [
-        { "ts": 1797119864898, "category": "navigation", "note": "Marked LIB-08 'the app does not show thumbnails' after grepping for 'thumbnail'; the Batch view showed them through a Thumb component. The mark is read as truth, so a wrong todo sends the next agent to rebuild what exists." },
-        { "ts": 1797121364952, "category": "navigation", "note": "Again in the same session: APP-08 was marked done though its text lists a concurrency setting that does not exist. The mark was judged from the settings panel without reading the requirement's full list." }
-      ]
+        {
+          "ts": 1797119864898,
+          "category": "navigation",
+          "note": "Marked LIB-08 'the app does not show thumbnails' after grepping for 'thumbnail'; the Batch view showed them through a Thumb component. The mark is read as truth, so a wrong todo sends the next agent to rebuild what exists."
+        },
+        {
+          "ts": 1797121364952,
+          "category": "navigation",
+          "note": "Again in the same session: APP-08 was marked done though its text lists a concurrency setting that does not exist. The mark was judged from the settings panel without reading the requirement's full list."
+        }
+      ],
+      "short": "Marks by behaviour",
+      "followedMeans": "Code under packages/ or apps/ was read or searched before the first edit to a spec file. A spec edit stands for a mark change, which the facts cannot tell apart from other spec edits."
     },
     {
       "id": "adr-amend-sweep",
@@ -632,30 +737,47 @@
       "evidence": "Amended ADR 0004 (FFmpeg on the web via libav.js) but spec 10, docs/agents/media.md and the AGENTS.md FFmpeg tripwire still said ffmpeg.wasm / separate process only; code-review caught it. The als rule lgpl-ffmpeg's title is stale the same way.",
       "check": null,
       "votes": [
-        { "ts": 1797151634232, "category": "navigation", "note": "Amended ADR 0004 (FFmpeg on the web via libav.js) but spec 10, docs/agents/media.md and the AGENTS.md FFmpeg tripwire still said ffmpeg.wasm / separate process only; code-review caught it. The als rule lgpl-ffmpeg's title is stale the same way." }
+        {
+          "ts": 1797151634232,
+          "category": "navigation",
+          "note": "Amended ADR 0004 (FFmpeg on the web via libav.js) but spec 10, docs/agents/media.md and the AGENTS.md FFmpeg tripwire still said ffmpeg.wasm / separate process only; code-review caught it. The als rule lgpl-ffmpeg's title is stale the same way."
+        }
       ]
     },
     {
       "id": "edit-tool-for-multiline",
       "kind": "tripwire",
       "level": "jit",
-      "status": "proposed",
+      "status": "active", "acceptedAt": 1797573702446,
       "title": "Make multi-line or regex replacements in tracked files with the Edit tool, not perl -0pi or sed",
-      "situation": "edit-source",
+      "situation": "shell-edit",
       "target": "AGENTS.md",
       "source": "Proposed by an agent",
       "evidence": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair.",
-      "check": null,
+      "check": {
+        "never": true
+      },
       "votes": [
-        { "ts": 1797161776729, "category": "checks", "note": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair." },
-        { "ts": 1797544401479, "category": "skipped-rule", "note": "Tried a python heredoc to rewrite a multi-line block in tools/deps/src/fetch.ts; python was not on the shell's PATH, so nothing broke, then the Edit tool did it. The rule has no check, so the gate never fired." }
-      ]
+        {
+          "ts": 1797161776729,
+          "category": "checks",
+          "note": "In-place perl/sed replacements broke three files in one session: a '|' in a pattern matched every line of packages/core/src/library/index.ts, a substitution put five lines at the top of the library store, and the LIB-17 spec edit garbled its text; CRLF files also made patterns miss silently. Each needed a restore or repair."
+        },
+        {
+          "ts": 1797544401479,
+          "category": "skipped-rule",
+          "note": "Tried a python heredoc to rewrite a multi-line block in tools/deps/src/fetch.ts; python was not on the shell's PATH, so nothing broke, then the Edit tool did it. The rule has no check, so the gate never fired."
+        }
+      ],
+      "short": "Edit tool",
+      "followedMeans": "No sed or perl line ran in the session. The facts keep the verb, not its flags, so a read with sed -n counts too; the reminder fires once a session and a retry goes through.",
+      "instead": "make a multi-line or regex change in a tracked file with the Edit tool; a read-only sed -n goes through on retry"
     },
     {
       "id": "worktree-ffmpeg",
       "kind": "guide",
       "level": "enforced",
-      "status": "proposed",
+      "status": "active", "acceptedAt": 1797573703003,
       "title": "Find FFmpeg from the main checkout when a worktree has none",
       "situation": "run-check",
       "target": "packages/ffmpeg/src/testFfmpeg.ts",
@@ -663,10 +785,24 @@
       "evidence": "A new git worktree has no .cache/ffmpeg-dl, so 4 FFmpeg adapter test files failed with 'FFmpeg not found' until FPVNOISE_FFMPEG_DIR was set by hand; testFfmpegDir could also look in the main checkout's .cache (git rev-parse --git-common-dir).",
       "check": null,
       "votes": [
-        { "ts": 1797189297801, "category": "checks", "note": "A new git worktree has no .cache/ffmpeg-dl, so 4 FFmpeg adapter test files failed with 'FFmpeg not found' until FPVNOISE_FFMPEG_DIR was set by hand; testFfmpegDir could also look in the main checkout's .cache (git rev-parse --git-common-dir)." },
-        { "ts": 1797192423373, "category": "checks", "note": "Again in a second worktree, and the desktop app would not start there either: npm ci left node_modules/electron without its binary ('Electron uninstall') until ELECTRON_EXEC_PATH pointed at the main checkout's electron.exe. Worktree setup should cover FFmpeg and Electron together." },
-        { "ts": 1797282310157, "category": "checks", "note": "Web worktree: the tests could not find FFmpeg until .cache was linked to the main checkout, and a scratch script guessed the wrong ffmpeg-dl path again." }
-      ]
+        {
+          "ts": 1797189297801,
+          "category": "checks",
+          "note": "A new git worktree has no .cache/ffmpeg-dl, so 4 FFmpeg adapter test files failed with 'FFmpeg not found' until FPVNOISE_FFMPEG_DIR was set by hand; testFfmpegDir could also look in the main checkout's .cache (git rev-parse --git-common-dir)."
+        },
+        {
+          "ts": 1797192423373,
+          "category": "checks",
+          "note": "Again in a second worktree, and the desktop app would not start there either: npm ci left node_modules/electron without its binary ('Electron uninstall') until ELECTRON_EXEC_PATH pointed at the main checkout's electron.exe. Worktree setup should cover FFmpeg and Electron together."
+        },
+        {
+          "ts": 1797282310157,
+          "category": "checks",
+          "note": "Web worktree: the tests could not find FFmpeg until .cache was linked to the main checkout, and a scratch script guessed the wrong ffmpeg-dl path again."
+        }
+      ],
+      "short": "Worktree FFmpeg",
+      "followedMeans": "Done in code: testFfmpegDir falls back to the main checkout's .cache/ffmpeg from a git worktree; an FFmpeg-not-found failure in a worktree session would mean it broke."
     },
     {
       "id": "await-async-io",
@@ -680,7 +816,11 @@
       "evidence": "expo-file-system's File.write and File.move return promises in SDK 58; storage.ts called them without await, so the second library save failed as an uncaught rejection the store never saw, and scans were lost on restart. Typecheck passes floating promises; only a lint rule sees them, and the repo has no lint yet.",
       "check": null,
       "votes": [
-        { "ts": 1797265942254, "category": "checks", "note": "expo-file-system's File.write and File.move return promises in SDK 58; storage.ts called them without await, so the second library save failed as an uncaught rejection the store never saw, and scans were lost on restart. Typecheck passes floating promises; only a lint rule sees them, and the repo has no lint yet." }
+        {
+          "ts": 1797265942254,
+          "category": "checks",
+          "note": "expo-file-system's File.write and File.move return promises in SDK 58; storage.ts called them without await, so the second library save failed as an uncaught rejection the store never saw, and scans were lost on restart. Typecheck passes floating promises; only a lint rule sees them, and the repo has no lint yet."
+        }
       ]
     },
     {
@@ -695,7 +835,11 @@
       "evidence": "framesAt took a list of records; Expo read their properties lazily on its background queue, which crashed Hermes with SIGSEGV mid-scan. Fixed by flat numbers and a synchronous putModelInput. Nothing in the types or docs warned.",
       "check": null,
       "votes": [
-        { "ts": 1797265943320, "category": "information-access", "note": "framesAt took a list of records; Expo read their properties lazily on its background queue, which crashed Hermes with SIGSEGV mid-scan. Fixed by flat numbers and a synchronous putModelInput. Nothing in the types or docs warned." }
+        {
+          "ts": 1797265943320,
+          "category": "information-access",
+          "note": "framesAt took a list of records; Expo read their properties lazily on its background queue, which crashed Hermes with SIGSEGV mid-scan. Fixed by flat numbers and a synchronous putModelInput. Nothing in the types or docs warned."
+        }
       ]
     },
     {
@@ -711,7 +855,11 @@
       "whyProse": "Needs a device or emulator beside the desktop adapter; until the PA-01 suite and CLS-12 fixtures run on every adapter (#5) no check can see it",
       "check": null,
       "votes": [
-        { "ts": 1797265953221, "category": "standards", "note": "Claimed the phone matched the desktop because both showed '1 min 42 s'; the saved segment started at 867 ms instead of 0 (a negative seek skipped the first frames on Android). Comparing library.json with the desktop's segments, and frames at fixed times through a debug screen, found and confirmed the fix." }
+        {
+          "ts": 1797265953221,
+          "category": "standards",
+          "note": "Claimed the phone matched the desktop because both showed '1 min 42 s'; the saved segment started at 867 ms instead of 0 (a negative seek skipped the first frames on Android). Comparing library.json with the desktop's segments, and frames at fixed times through a debug screen, found and confirmed the fix."
+        }
       ]
     },
     {
@@ -726,7 +874,11 @@
       "evidence": "The desktop decode added startMs to an input -ss that already counts from the container start, so offset MP4 and MPEG-TS frames came startMs late; every fixture started at 0, so no test saw it. The DET-02 test with -output_ts_offset now covers the desktop; PA-01's shared suite should carry the same fixture for each adapter.",
       "check": null,
       "votes": [
-        { "ts": 1797282310727, "category": "checks", "note": "The desktop decode added startMs to an input -ss that already counts from the container start, so offset MP4 and MPEG-TS frames came startMs late; every fixture started at 0, so no test saw it. The DET-02 test with -output_ts_offset now covers the desktop; PA-01's shared suite should carry the same fixture for each adapter." }
+        {
+          "ts": 1797282310727,
+          "category": "checks",
+          "note": "The desktop decode added startMs to an input -ss that already counts from the container start, so offset MP4 and MPEG-TS frames came startMs late; every fixture started at 0, so no test saw it. The DET-02 test with -output_ts_offset now covers the desktop; PA-01's shared suite should carry the same fixture for each adapter."
+        }
       ]
     },
     {
@@ -741,7 +893,11 @@
       "evidence": "The web cutter deleted an existing output before knowing the rename could work, and left a temp file when a source failed to open; the desktop's tests for those rules were not reused, so only code review found it. The new web tests (OUT-09 can't rename, source won't open) belong in a suite every Cutter adapter runs.",
       "check": null,
       "votes": [
-        { "ts": 1797282319882, "category": "checks", "note": "The web cutter deleted an existing output before knowing the rename could work, and left a temp file when a source failed to open; the desktop's tests for those rules were not reused, so only code review found it. The new web tests (OUT-09 can't rename, source won't open) belong in a suite every Cutter adapter runs." }
+        {
+          "ts": 1797282319882,
+          "category": "checks",
+          "note": "The web cutter deleted an existing output before knowing the rename could work, and left a temp file when a source failed to open; the desktop's tests for those rules were not reused, so only code review found it. The new web tests (OUT-09 can't rename, source won't open) belong in a suite every Cutter adapter runs."
+        }
       ]
     },
     {
@@ -757,7 +913,11 @@
       "whyProse": "Whether a call path re-enters a promise-queue lock is a judgement about call graphs that no lint rule or gate sees.",
       "check": null,
       "votes": [
-        { "ts": 1797282320497, "category": "standards", "note": "libav.ts demuxer() ran under the exclusive() lock and called probe(), which queues on the same lock: stream() on an unprobed video hung forever. Code review found it; a PA-02 test now covers it." }
+        {
+          "ts": 1797282320497,
+          "category": "standards",
+          "note": "libav.ts demuxer() ran under the exclusive() lock and called probe(), which queues on the same lock: stream() on an unprobed video hung forever. Code review found it; a PA-02 test now covers it."
+        }
       ]
     },
     {
@@ -773,7 +933,26 @@
       "whyProse": "Telling which packages and native libraries end up in dist needs the bundle's module list and ONNX Runtime's notices; licenses.test.ts checks the pinned tags and linked files, not completeness. A rollup-plugin-license step could make it a check.",
       "check": null,
       "votes": [
-        { "ts": 1797546115993, "category": "checks", "note": "licenses.html listed only the direct dependencies; review found guid-typescript (ISC) in the worker bundle and Protocol Buffers/FlatBuffers inside ONNX Runtime's wasm, plus licence texts linked instead of shipped. Fixed in a second commit." }
+        {
+          "ts": 1797546115993,
+          "category": "checks",
+          "note": "licenses.html listed only the direct dependencies; review found guid-typescript (ISC) in the worker bundle and Protocol Buffers/FlatBuffers inside ONNX Runtime's wasm, plus licence texts linked instead of shipped. Fixed in a second commit."
+        }
+      ]
+    },
+    {
+      "id": "typecheck-with-vitest",
+      "kind": "tripwire",
+      "level": "jit",
+      "status": "proposed",
+      "title": "Typecheck alongside a single vitest file run: vitest strips types",
+      "situation": "run-check",
+      "target": ".claude/skills/implement/SKILL.md",
+      "source": "Proposed by an agent",
+      "evidence": "Ran only vitest on the new libav.test.ts case; a { count: 1 } literal widened to number against FrameRequest's 1 | 2 and failed only at the full typecheck. The implement skill says to typecheck as you go; nothing reminds at the moment a lone vitest runs.",
+      "check": null,
+      "votes": [
+        { "ts": 1797573828228, "category": "skipped-rule", "note": "Ran only vitest on the new libav.test.ts case; a { count: 1 } literal widened to number against FrameRequest's 1 | 2 and failed only at the full typecheck. The implement skill says to typecheck as you go; nothing reminds at the moment a lone vitest runs." }
       ]
     }
   ]

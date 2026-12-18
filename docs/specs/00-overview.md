@@ -47,6 +47,9 @@ it (for example `DET-04`).
 
 After the ID, a mark says how far it is built: `done`, `partial: <what is missing>` or `todo`
 (a `#N` names the GitHub issue that tracks it). Update the mark in the commit that changes it.
+Before marking a requirement `partial` or `todo`, find its code by what it does and by the
+components that would show it, not by its words alone; before marking it `done`, check every item
+its text lists.
 On 2026-12-13: 81 done, 11 partial, 16 todo.
 
 ## Glossary
