@@ -5,7 +5,7 @@
 import path from "node:path";
 import type { CancelSignal, FrameSource, RgbFrame } from "@fpvnoise/core";
 import { createFrameSourceOn, type DecodeInput } from "./frames.js";
-import { FfmpegError, seconds } from "./recipes.js";
+import { FfmpegError, lastPacketArgs, parseLastPacketMs, seconds } from "./recipes.js";
 import { run } from "./run.js";
 
 export { FfmpegError } from "./recipes.js";
@@ -27,6 +27,8 @@ export function createFrameSource(tools: FfmpegTools): FrameSource {
   return createFrameSourceOn({
     ffprobe: async (args, uri, signal) => (await run(tools.ffprobe, args, uri, signal)).stdout.toString("utf8"),
     decode: (uri, inputs, height, startMs, signal) => decode(tools, uri, inputs, height, startMs, signal),
+    lastPacketMs: async (uri, media, startMs, signal) =>
+      parseLastPacketMs((await run(tools.ffprobe, lastPacketArgs(uri, media, startMs), uri, signal)).stdout.toString("utf8"), startMs),
   });
 }
 

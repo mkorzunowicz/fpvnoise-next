@@ -4,8 +4,8 @@
  * near the end. A backend only runs ffprobe and decodes: FFmpeg processes on desktop (index.ts),
  * libav.js with WebCodecs in the browser (apps/web). No Node imports.
  */
-import type { CancelSignal, FrameRequest, FrameSource, RgbFrame } from "@fpvnoise/core";
-import { atOrAfter, FfmpegError, inLastFrameWindow, keyframeArgs, lastPacketArgs, parseKeyframes, parseLastPacketMs, parseProbe, probeArgs, type Probed } from "./recipes.js";
+import type { CancelSignal, FrameRequest, FrameSource, MediaInfo, RgbFrame } from "@fpvnoise/core";
+import { atOrAfter, FfmpegError, inLastFrameWindow, keyframeArgs, parseKeyframes, parseProbe, probeArgs, type Probed } from "./recipes.js";
 
 export interface DecodeInput {
   /** Seek here (ms from the video's start), then decode. */
@@ -23,6 +23,11 @@ export interface FfmpegBackend {
    * counted from `startMs`.
    */
   decode(uri: string, inputs: readonly DecodeInput[], height: number, startMs: number, signal?: CancelSignal): Promise<RgbFrame[][]>;
+  /**
+   * The time of the video's last packet (ms from `startMs`), looked for from lastFrameWindowStartMs;
+   * null if none. A time `decode` returns that frame for when asked from it.
+   */
+  lastPacketMs(uri: string, media: MediaInfo, startMs: number, signal?: CancelSignal): Promise<number | null>;
 }
 
 export function createFrameSourceOn(backend: FfmpegBackend): FrameSource {
@@ -47,7 +52,7 @@ export function createFrameSourceOn(backend: FfmpegBackend): FrameSource {
   const lastFrame = async (uri: string, request: FrameRequest, height: number, signal?: CancelSignal): Promise<RgbFrame | undefined> => {
     const { media, startMs } = await probeOnce(uri, signal);
     if (!inLastFrameWindow(request, media)) return undefined;
-    const lastMs = parseLastPacketMs(await backend.ffprobe(lastPacketArgs(uri, media, startMs), uri, signal), startMs);
+    const lastMs = await backend.lastPacketMs(uri, media, startMs, signal);
     if (lastMs === null || lastMs > request.timeMs) return undefined;
     const [frames = []] = await decode(uri, [{ fromMs: lastMs, frames: 2 }], height, signal);
     return frames.at(-1);

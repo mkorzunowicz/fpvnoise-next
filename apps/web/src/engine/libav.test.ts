@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createFrameSource, ffmpegTools } from "@fpvnoise/ffmpeg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testFfmpegDir } from "../../../../packages/ffmpeg/src/testFfmpeg.js";
-import { createLibavMedia, type LibavInstance, type LibavMedia } from "./libav.js";
+import { createLibavMedia, type LibavInstance, type LibavMedia, type PacketDecoder } from "./libav.js";
 
 const tools = ffmpegTools(testFfmpegDir());
 const desktop = createFrameSource(tools);
@@ -25,15 +25,26 @@ const files = {
   avi: path.join(work, "dvr.avi"),
   /** H.264 in MP4 with a 10-frame GOP and a nonzero start. */
   mp4: path.join(work, "gop.mp4"),
+  /** H.264 in MP4 whose sound runs a second past its last frame, as DVRs write it. */
+  tail: path.join(work, "tail.mp4"),
 };
+
+/** Stands in for WebCodecs in Node: one tiny frame per packet at or after `fromMs`, in time order. */
+const byPacketTime: PacketDecoder = async (_uri, _stream, packets, fromMs, frames, height) =>
+  [...packets]
+    .sort((a, b) => a.timeMs - b.timeMs)
+    .filter((p) => p.timeMs >= fromMs)
+    .slice(0, frames)
+    .map((p) => ({ timeMs: p.timeMs, width: 2, height, data: new Uint8Array(6 * height) }));
 
 beforeAll(async () => {
   if (!existsSync(path.join(libavDir, "libav-fpvnoise.mjs"))) throw new Error(`libav.js build not found in ${libavDir}: run tools/libav-build/build.sh`);
   const lavfi = ["-f", "lavfi", "-i", "testsrc2=s=160x120:r=30:d=4", "-f", "lavfi", "-i", "sine=d=4"];
   execFileSync(tools.ffmpeg, ["-v", "error", "-y", ...lavfi, "-c:v", "mjpeg", "-q:v", "4", "-c:a", "pcm_s16le", files.avi]);
   execFileSync(tools.ffmpeg, ["-v", "error", "-y", ...lavfi, "-c:v", "libopenh264", "-g", "10", "-c:a", "aac", "-output_ts_offset", "0.25", files.mp4]);
+  execFileSync(tools.ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=30:d=4", "-f", "lavfi", "-i", "sine=d=5", "-c:v", "libopenh264", "-g", "10", "-c:a", "aac", files.tail]);
   const factory = ((await import(pathToFileURL(path.join(libavDir, "libav-fpvnoise.mjs")).href)) as { default: { LibAV(o: object): Promise<LibavInstance> } }).default;
-  media = createLibavMedia(await factory.LibAV({ noworker: true }), async (uri) => openAsBlob(uri));
+  media = createLibavMedia(await factory.LibAV({ noworker: true }), async (uri) => openAsBlob(uri), byPacketTime);
   fresh = async () => createLibavMedia(await factory.LibAV({ noworker: true }), async (uri) => openAsBlob(uri));
 }, 60_000);
 /** A media that has read nothing yet. */
@@ -77,5 +88,14 @@ describe("createLibavMedia: the desktop's answers through libav.js", () => {
     const read = await media.packets(files.avi, 3_990, 3);
     expect(read.atEnd).toBe(true);
     expect(read.packets.at(-1)?.timeMs).toBe(3_967);
+  });
+
+  it("DET-02: past the last frame, where only the sound runs on, the last frame stands in", async () => {
+    const request = { timeMs: 4_500, height: 120, count: 1 as const };
+    const [want] = await desktop.frames(files.tail, request);
+    // the scan reads the tail first, as it does before its last coarse sample
+    await media.packets(files.tail, 3_900, 3);
+    const got = await media.source.frames(files.tail, request);
+    expect(got.map((f) => f.timeMs)).toEqual([want?.timeMs]);
   });
 });
