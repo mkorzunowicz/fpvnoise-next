@@ -11,7 +11,9 @@ function SecondsField(props: { label: string; hint?: string; ms: number; minMs: 
   const shown = (props.ms / 1000).toFixed(1);
   const [text, setText] = useState(shown);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setText(shown), [shown]);
+  useEffect(() => {
+    setText(shown);
+  }, [shown]);
 
   const commit = (): void => {
     const seconds = Number(text.replace(",", "."));
@@ -62,7 +64,9 @@ export function SettingsPanel({ example }: { example?: string | undefined }) {
   const setPost = (change: Partial<PostProcessSettings>): void => store.updateSettings({ postProcess: { ...pp, ...change } });
 
   const [pattern, setPattern] = useState(settings.namePattern);
-  useEffect(() => setPattern(settings.namePattern), [settings.namePattern]);
+  useEffect(() => {
+    setPattern(settings.namePattern);
+  }, [settings.namePattern]);
   const patternError = checkNamePattern(pattern);
   const sample = example ?? "ORQA0009.MP4";
   const dot = sample.lastIndexOf(".");

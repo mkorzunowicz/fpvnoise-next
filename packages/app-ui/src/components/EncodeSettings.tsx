@@ -26,7 +26,9 @@ function MbpsField({ kbps, onChange }: { kbps: number; onChange: (kbps: number) 
   const shown = (kbps / 1000).toString();
   const [text, setText] = useState(shown);
   const [error, setError] = useState(false);
-  useEffect(() => setText(shown), [shown]);
+  useEffect(() => {
+    setText(shown);
+  }, [shown]);
   const commit = (): void => {
     const mbps = Number(text.replace(",", "."));
     if (text.trim() === "" || !Number.isFinite(mbps) || mbps < 0.5 || mbps > 100) {
