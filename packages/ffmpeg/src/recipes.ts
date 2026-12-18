@@ -92,12 +92,15 @@ export const LAST_FRAME_WINDOW_MS = 2_000;
 export const inLastFrameWindow = (request: FrameRequest, media: MediaInfo): boolean =>
   request.timeMs < media.durationMs && request.timeMs >= media.durationMs - LAST_FRAME_WINDOW_MS;
 
+/** Where the last frame is looked for: the last LAST_FRAME_WINDOW_MS of the video (ms from its start). */
+export const lastFrameWindowStartMs = (media: MediaInfo): number => Math.max(0, media.durationMs - LAST_FRAME_WINDOW_MS);
+
 /** ffprobe arguments for `parseLastPacketMs`: packet times over the last two seconds, nothing decoded. */
 export const lastPacketArgs = (uri: string, media: MediaInfo, startMs: number): string[] => [
   "-v", "error",
   "-select_streams", "v:0",
   "-show_entries", "packet=pts_time",
-  "-read_intervals", `${seconds(Math.max(0, media.durationMs - LAST_FRAME_WINDOW_MS) + startMs)}%`,
+  "-read_intervals", `${seconds(lastFrameWindowStartMs(media) + startMs)}%`,
   "-of", "csv=p=0",
   uri,
 ];

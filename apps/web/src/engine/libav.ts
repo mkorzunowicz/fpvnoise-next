@@ -5,7 +5,7 @@
  * (libav.test.ts), so it imports nothing from the DOM.
  */
 import type { CancelSignal, FrameSource, RgbFrame } from "@fpvnoise/core";
-import { createFrameSourceOn, FfmpegError, parseProbe, probeArgs, type DecodeInput, type Probed } from "@fpvnoise/ffmpeg/recipes";
+import { createFrameSourceOn, FfmpegError, lastFrameWindowStartMs, parseProbe, probeArgs, type DecodeInput, type Probed } from "@fpvnoise/ffmpeg/recipes";
 
 /** The part of libav.js's API this module uses (its full types are in .cache/libav/libav.types.d.ts). */
 export interface LibavInstance {
@@ -251,6 +251,14 @@ export function createLibavMedia(libav: LibavInstance, open: (uri: string) => Pr
     return results;
   };
 
+  // from the demuxer, not an ffprobe run: in the browser, an ffprobe run after the scan's packet
+  // reads sometimes printed nothing, and the end of a video whose sound runs on had no frame.
+  // Packet times are already from the start, rounded as the decoder's frame times are.
+  const lastPacketMs = async (uri: string, media: Probed["media"]): Promise<number | null> => {
+    const read = await packets(uri, lastFrameWindowStartMs(media), Number.POSITIVE_INFINITY);
+    return read.packets.length === 0 ? null : Math.max(...read.packets.map((p) => p.timeMs));
+  };
+
   const ffmpeg = (args: string[], files: FfmpegFiles): Promise<void> =>
     exclusive(async () => {
       try {
@@ -282,7 +290,7 @@ export function createLibavMedia(libav: LibavInstance, open: (uri: string) => Pr
     });
 
   return {
-    source: createFrameSourceOn({ ffprobe: (args, uri) => ffprobe(args, uri), decode }),
+    source: createFrameSourceOn({ ffprobe: (args, uri) => ffprobe(args, uri), decode, lastPacketMs: (uri, media) => lastPacketMs(uri, media) }),
     stream,
     packets,
     ffmpeg,
