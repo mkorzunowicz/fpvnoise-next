@@ -44,6 +44,9 @@ it without touching any files.
 - **OUT-09** `done` Each output file is written to a temporary name and renamed only after the cutter
   reports success **and** a probe of the result shows the expected duration (within one GOP).
   On failure, the temporary file is removed and nothing else is touched.
+  The web app copies the checked file into place instead of renaming it (Chrome refuses a
+  rename from a worker, which has no user activation), through a writable that replaces the
+  target only when it closes, so the copy lands whole or not at all (it is not probed again); the temporary file is then removed.
 - **OUT-10** `done` Source videos are never modified, moved or deleted by this process.
 - **OUT-11** `done` Temporary files (such as FFmpeg concat lists) live in the OS temp folder, have unique
   names, and are always removed. (v1 reused a fixed `merge.txt` in the FFmpeg folder.)

@@ -30,6 +30,7 @@ Every line here is a v1 bug, a spec rule, or something learned building the adap
   `keyframes()` port to move the start back to the previous one (OUT-08), never forward past
   footage.
 - Write to a temporary name, probe the result, and rename only if its duration matches the plan
+  (the web copies it into place instead: Chrome refuses `move()` in a worker, OUT-09)
   (OUT-09). Remove the temporary file on any failure.
 - Concat lists and other temp files go in the OS temp folder with unique names, and are always
   removed (OUT-11). v1 reused a fixed `merge.txt` and could merge the wrong files.

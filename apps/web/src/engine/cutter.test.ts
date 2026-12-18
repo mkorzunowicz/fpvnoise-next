@@ -22,22 +22,26 @@ const dvr = path.join(work, "DVR");
 const desktopOut = path.join(work, "desktop");
 const scratchDir = path.join(work, "scratch");
 let cutter: ReturnType<typeof createBrowserCutter>;
-/** The same folder, seen through a browser that cannot rename files. */
-let stuckCutter: ReturnType<typeof createBrowserCutter>;
+/** The same folder, in a browser whose writes into `refused.mp4` fail as they close. */
+let refusingCutter: ReturnType<typeof createBrowserCutter>;
 
-/** A folder on disk with the parts of FileSystemDirectoryHandle the cutter and registry use. */
+/**
+ * A folder on disk with the parts of FileSystemDirectoryHandle the cutter and registry use, as
+ * Chrome gives them to a worker: move() is refused (it needs a user activation a worker never has),
+ * and a writable goes to a swap file that replaces the file only when it closes.
+ */
 class DiskDir {
   readonly kind = "directory" as const;
-  /** `canMove: false` is a browser without FileSystemFileHandle.move. */
+  /** Writes into a file of this name fail as they close. */
   constructor(
     readonly dir: string,
-    readonly canMove = true,
+    readonly refusedName: string | null = null,
   ) {}
   get name(): string {
     return path.basename(this.dir);
   }
   async *values(): AsyncGenerator<DiskDir | DiskFile> {
-    for (const e of readdirSync(this.dir, { withFileTypes: true })) yield e.isDirectory() ? new DiskDir(path.join(this.dir, e.name), this.canMove) : this.fileAt(path.join(this.dir, e.name));
+    for (const e of readdirSync(this.dir, { withFileTypes: true })) yield e.isDirectory() ? new DiskDir(path.join(this.dir, e.name), this.refusedName) : this.fileAt(path.join(this.dir, e.name));
   }
   async getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<DiskDir> {
     const p = path.join(this.dir, name);
@@ -45,12 +49,10 @@ class DiskDir {
       if (!o?.create) throw new DOMException(name, "NotFoundError");
       mkdirSync(p);
     }
-    return new DiskDir(p, this.canMove);
+    return new DiskDir(p, this.refusedName);
   }
   private fileAt(p: string): DiskFile {
-    const f = new DiskFile(p);
-    if (!this.canMove) Object.defineProperty(f, "move", { value: undefined });
-    return f;
+    return new DiskFile(p, path.basename(p) === this.refusedName);
   }
   async getFileHandle(name: string, o?: { create?: boolean }): Promise<DiskFile> {
     const p = path.join(this.dir, name);
@@ -70,26 +72,43 @@ class DiskDir {
 
 class DiskFile {
   readonly kind = "file" as const;
-  constructor(public file: string) {}
+  constructor(
+    public file: string,
+    readonly refusesWrites = false,
+  ) {}
   get name(): string {
     return path.basename(this.file);
   }
   async getFile(): Promise<File> {
     return new File([await openAsBlob(this.file)], this.name);
   }
-  async createWritable(): Promise<{ write(c: { position: number; data: Uint8Array }): Promise<void>; close(): Promise<void>; abort(): Promise<void> }> {
-    const fd = openSync(this.file, "r+");
-    ftruncateSync(fd, 0);
+  async createWritable(): Promise<{ write(c: Blob | { type: "write"; position: number; data: Uint8Array }): Promise<void>; close(): Promise<void>; abort(): Promise<void> }> {
+    const swap = `${this.file}.crswap`;
+    const fd = openSync(swap, "w");
+    let at = 0;
+    const put = (data: Uint8Array, position: number): void => {
+      writeSync(fd, data, 0, data.length, position);
+      at = position + data.length;
+    };
+    const drop = (): void => {
+      closeSync(fd);
+      rmSync(swap, { force: true });
+    };
     return {
-      write: async ({ position, data }) => void writeSync(fd, data, 0, data.length, position),
-      close: async () => closeSync(fd),
-      abort: async () => closeSync(fd),
+      write: async (c) => (c instanceof Blob ? put(new Uint8Array(await c.arrayBuffer()), at) : put(c.data, c.position)),
+      close: async () => {
+        if (this.refusesWrites) {
+          drop();
+          throw new DOMException("refused", "InvalidStateError");
+        }
+        closeSync(fd);
+        renameSync(swap, this.file);
+      },
+      abort: async () => drop(),
     };
   }
-  async move(name: string): Promise<void> {
-    const to = path.join(path.dirname(this.file), name);
-    renameSync(this.file, to);
-    this.file = to;
+  async move(): Promise<void> {
+    throw new DOMException("The request is not allowed by the user agent or the platform in the current context.", "NotAllowedError");
   }
   async isSameEntry(other: unknown): Promise<boolean> {
     return other instanceof DiskFile && other.file === this.file;
@@ -151,10 +170,10 @@ beforeAll(async () => {
   await files.addFolder(new DiskDir(dvr) as unknown as FileSystemDirectoryHandle);
   const media = createLibavMedia(await factory.LibAV({ noworker: true }), (uri) => files.file(uri));
   cutter = createBrowserCutter(media, files, async () => new DiskDir(scratchDir) as unknown as FileSystemDirectoryHandle);
-  const stuckData = new Map<string, unknown>();
-  const stuckFiles = createFileRegistry({ get: async (k) => stuckData.get(k), set: async (k, v) => void stuckData.set(k, v) });
-  await stuckFiles.addFolder(new DiskDir(dvr, false) as unknown as FileSystemDirectoryHandle);
-  stuckCutter = createBrowserCutter(media, stuckFiles, async () => new DiskDir(scratchDir) as unknown as FileSystemDirectoryHandle);
+  const refusingData = new Map<string, unknown>();
+  const refusingFiles = createFileRegistry({ get: async (k) => refusingData.get(k), set: async (k, v) => void refusingData.set(k, v) });
+  await refusingFiles.addFolder(new DiskDir(dvr, "refused.mp4") as unknown as FileSystemDirectoryHandle);
+  refusingCutter = createBrowserCutter(media, refusingFiles, async () => new DiskDir(scratchDir) as unknown as FileSystemDirectoryHandle);
 }, 60_000);
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
@@ -223,12 +242,26 @@ describe("browser cutter: the desktop's cuts through libav.js", () => {
     expect(readdirSync(path.join(dvr, "split")).filter((n) => n.startsWith("past"))).toEqual([]);
   });
 
-  it("OUT-09: a browser that cannot rename keeps the existing file and leaves nothing else", async () => {
-    writeFileSync(path.join(dvr, "split", "old.mp4"), "old flight");
-    const file = { path: web("split/old.mp4"), parts: [{ source: web(sources.mp4), startMs: 0, endMs: 1_000 }] };
-    await expect(stuckCutter.write(file, { overwrite: true })).rejects.toThrow(/rename/);
-    expect(readdirSync(path.join(dvr, "split")).filter((n) => n.startsWith("old"))).toEqual(["old.mp4"]);
-    expect(statSync(path.join(dvr, "split", "old.mp4")).size).toBe(10);
+  it("OUT-09: a new file is saved in a worker, where Chrome refuses move(), and only it is left", async () => {
+    const file = { path: web("split/worker.mp4"), parts: [{ source: web(sources.mp4), startMs: 0, endMs: 1_000 }] };
+    const result = await cutter.write(file, { overwrite: false });
+    expect(readdirSync(path.join(dvr, "split")).filter((n) => n.startsWith("worker"))).toEqual(["worker.mp4"]);
+    expect(statSync(path.join(dvr, "split", "worker.mp4")).size).toBe(result.sizeBytes);
+  });
+
+  it("OUT-09: when the checked file cannot be copied into place, the existing flight is kept and nothing else is left", async () => {
+    writeFileSync(path.join(dvr, "split", "refused.mp4"), "old flight");
+    const file = { path: web("split/refused.mp4"), parts: [{ source: web(sources.mp4), startMs: 0, endMs: 1_000 }] };
+    await expect(refusingCutter.write(file, { overwrite: true })).rejects.toThrow();
+    expect(readdirSync(path.join(dvr, "split")).filter((n) => n.startsWith("refused"))).toEqual(["refused.mp4"]);
+    expect(statSync(path.join(dvr, "split", "refused.mp4")).size).toBe(10);
+  });
+
+  it("OUT-09: a new file that cannot be copied into place leaves nothing behind", async () => {
+    const file = { path: web("split/refused.mp4"), parts: [{ source: web(sources.mp4), startMs: 0, endMs: 1_000 }] };
+    rmSync(path.join(dvr, "split", "refused.mp4"), { force: true });
+    await expect(refusingCutter.write(file, { overwrite: false })).rejects.toThrow();
+    expect(readdirSync(path.join(dvr, "split")).filter((n) => n.startsWith("refused"))).toEqual([]);
   });
 
   it("OUT-09: a source that cannot be opened leaves no temporary file", async () => {

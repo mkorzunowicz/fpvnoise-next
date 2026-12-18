@@ -1,7 +1,7 @@
 /**
  * The Cutter port in the browser: libav.js runs the desktop's stream-copy and concat arguments
  * (`@fpvnoise/ffmpeg/recipes`; packet-identical output, tools/libav-build/verify.mjs), writing
- * straight into the target folder through a temporary file that is probed before it is renamed
+ * straight into the target folder through a temporary file that is probed, then copied into place
  * (OUT-05…OUT-11). Source videos are only ever read (OUT-10). Re-encoding (OUT-15) is not built here.
  */
 import type { CancelSignal, Cutter, OutputFile, OutputPart } from "@fpvnoise/core";
@@ -56,11 +56,7 @@ export function createBrowserCutter(media: LibavMedia, files: FileRegistry, scra
       const sources = new Map<string, Blob>();
       for (const [i, part] of file.parts.entries()) sources.set(`src${i}${extensionOf(part.source)}`, await files.file(part.source));
       const sourceNames = [...sources.keys()];
-      const temp = (await dir.getFileHandle(tempName, { create: true })) as MovableHandle;
-      if (!temp.move) {
-        await dir.removeEntry(tempName).catch(() => undefined);
-        throw new FfmpegError("this browser cannot rename files, so it cannot save safely; use Chrome or Edge 111 or later");
-      }
+      const temp = await dir.getFileHandle(tempName, { create: true });
 
       const totalMs = file.parts.reduce((sum, p) => sum + p.endMs - p.startMs, 0);
       let doneMs = 0;
@@ -92,18 +88,18 @@ export function createBrowserCutter(media: LibavMedia, files: FileRegistry, scra
           await runInto(concatArgs("list.txt", `out${ext}`), pieces, `out${ext}`, temp, new Map([["list.txt", concatList([...pieces.keys()])]]));
         }
 
-        // OUT-09: rename only a file whose length is what the plan asked for
+        // OUT-09: put in place only a file whose length is what the plan asked for
         const written = await temp.getFile();
         const gotMs = await durationOf(written, ext);
         checkDuration(target, gotMs, expectedMs);
         if (signal?.aborted) throw cancelled(target);
-        await replace(dir, temp, name, exists ? `${stem}.fpvnoise-old-${crypto.randomUUID().slice(0, 8)}${ext}` : null);
+        await copyInto(dir, name, written, exists);
         return { path: target, sizeBytes: written.size, durationMs: gotMs };
       } catch (e) {
-        await dir.removeEntry(tempName).catch(() => undefined);
         if (signal?.aborted) throw cancelled(target);
         throw e;
       } finally {
+        await dir.removeEntry(tempName).catch(() => undefined);
         if (pieceDir) await (await scratchRoot()).removeEntry(pieceDirName, { recursive: true }).catch(() => undefined);
       }
     },
@@ -111,26 +107,25 @@ export function createBrowserCutter(media: LibavMedia, files: FileRegistry, scra
   };
 }
 
-type MovableHandle = FileSystemFileHandle & { move?: (name: string) => Promise<void> };
-
 const extensionOf = (name: string): string => /\.[^./]+$/.exec(name)?.[0] ?? "";
 
 const cancelled = (target: string): FfmpegError => new FfmpegError(`cutting ${target} was cancelled`);
 
 /**
- * Puts `temp` in `name`'s place. An existing file is moved aside first and put back if the new
- * one cannot take its place, so a failure leaves the old flight where it was (OUT-09).
+ * Puts the checked file in `name`'s place by copying it: Chrome refuses move() in a worker (a
+ * rename needs a user activation), and its writable goes to a swap file that replaces the target
+ * only when it closes: the copy lands whole or not at all, and a failed one leaves an existing flight
+ * as it was (OUT-09).
  */
-async function replace(dir: FileSystemDirectoryHandle, temp: MovableHandle, name: string, asideName: string | null): Promise<void> {
-  const move = (h: MovableHandle, to: string): Promise<void> => (h.move as (to: string) => Promise<void>).call(h, to);
-  if (!asideName) return move(temp, name);
-  const old = (await dir.getFileHandle(name)) as MovableHandle;
-  await move(old, asideName);
+async function copyInto(dir: FileSystemDirectoryHandle, name: string, checked: File, existed: boolean): Promise<void> {
+  const target = await dir.getFileHandle(name, { create: true });
+  const writable = await target.createWritable();
   try {
-    await move(temp, name);
+    await writable.write(checked);
+    await writable.close();
   } catch (e) {
-    await move(old, name).catch(() => undefined);
+    await writable.abort().catch(() => undefined);
+    if (!existed) await dir.removeEntry(name).catch(() => undefined);
     throw e;
   }
-  await dir.removeEntry(asideName).catch(() => undefined);
 }
