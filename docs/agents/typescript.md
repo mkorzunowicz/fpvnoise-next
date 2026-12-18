@@ -48,3 +48,9 @@ Hazards an agent walks into in this repo's TypeScript. `tsconfig.base.json` alre
 - Throw `Error` subclasses whose message names the video and the time (`"probe failed for
   D:/dvr/ORQA0722.MP4: …"`). One failing video in a batch is recorded on its entry, not thrown
   out of the batch (DET-10).
+
+## Fakes
+- A fake port is as strict as its real adapter: it rejects, rounds and answers edge cases the way
+  the adapter does (a fractional time the adapter refuses, the frame before or after a time, a
+  store each registry owns). A lenient fake keeps tests green while the real run fails. When an
+  adapter's behaviour is learned the hard way, put it in the fake and in a test of the fake.
